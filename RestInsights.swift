@@ -9,7 +9,7 @@ struct RestStudy {
         var id: Date { first.at }
         var duration: TimeInterval { last.at.timeIntervalSince(first.at) }
         var change: Double { last.soc - first.soc }
-        var netKWh: Double { change * 0.95 }
+        func netKWh(capacity: Double) -> Double { change * capacity / 100 }
     }
 
     private(set) var events = [Span]()
@@ -95,6 +95,8 @@ import SwiftUI
 struct RestInsights: View {
     let journey: Journey
     let panel: DrivePanel
+    let capacity: Double
+    let capacityText: String
     @Environment(\.colorScheme) private var scheme
     @State private var all = false
 
@@ -208,7 +210,7 @@ struct RestInsights: View {
                         HStack {
                             Text(gain ? "疑似补电" : "静置掉电").font(.subheadline.weight(.medium)).foregroundStyle(Color.primary)
                             Spacer()
-                            Text("≈ " + sign + value(abs(event.netKWh)) + " kWh").foregroundStyle(gain ? positive : ice).font(.headline)
+                            Text("≈ " + sign + value(abs(event.netKWh(capacity: capacity))) + " kWh").foregroundStyle(gain ? positive : ice).font(.headline)
                         }
                         Text(Self.stamp.string(from: event.first.at) + " – " + Self.stamp.string(from: event.last.at))
                         Text(value(event.first.soc) + "% → " + value(event.last.soc) + "% · " + duration(event.duration) + " · \(event.samples) 条")
@@ -218,7 +220,7 @@ struct RestInsights: View {
             }
             if study.events.count > 5 { Button(all ? "收起" : "查看全部 \(study.events.count) 段") { all.toggle() } }
         }
-        Text("按标称 95 kWh 估算电池净变化。未获取插枪或充电量，时长仅指观察区间。")
+        Text("按标称 \(capacityText) kWh 估算电池净变化。未获取插枪或充电量，时长仅指观察区间。")
             .font(.footnote).foregroundStyle(.secondary)
         DisclosureGroup("如何判断") {
             Text("覆盖率按可比较的相邻车况时长计算，含行驶和停放。间隔超过 10 分钟、里程缺失或回退均断开。总里程不变且至少 3 条记录时，观察满 5 分钟、上升至少 5 个百分点才标为疑似补电。观察满 1 小时、下降至少 2 个百分点才标为静置掉电。单次跳变和明显反向波动不计入。温度和车辆用电都会影响读数。")

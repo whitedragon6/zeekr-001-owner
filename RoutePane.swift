@@ -24,10 +24,10 @@ struct RouteEstimate {
         arrival = charge.map { floor(($0 - used + 1e-8) * 10) / 10 }
         shortfall = charge.map { max(0, ceil(used + reserve - $0 - 1e-8)) }
     }
-    func netEnergy(toKeep reserve:Double)->Double? {
+    func netEnergy(toKeep reserve:Double,capacity:Double)->Double? {
         guard let arrival else {return nil}
         // Arrival is rounded down to 0.1 pp. This is a planning figure, not a charger meter.
-        return max(0,reserve-arrival)*0.95
+        return max(0,reserve-arrival)*capacity/100
     }
     var needsCharge: Bool { enRoute > 0 || (shortfall ?? 0) > 0 }
 }
@@ -51,6 +51,8 @@ struct RoutePane: View {
     let stale: Bool
     let sourceTime:String
     let demo:Bool
+    let capacity:Double
+    let capacityText:String
     let openStations: () -> Void
 
     @State private var draft: String?
@@ -188,10 +190,10 @@ struct RoutePane: View {
                 .lineLimit(1).minimumScaleFactor(0.8)
             }
             VStack(alignment: .leading, spacing: 4) {
-                if p.needsCharge, let amount=p.netEnergy(toKeep:reserve),amount>0 {
+                if p.needsCharge, let amount=p.netEnergy(toKeep:reserve,capacity:capacity),amount>0 {
                     Label("全程预计需补约 "+number(amount)+" kWh",systemImage:"bolt.fill")
                         .font(.headline).foregroundStyle(colors.amber)
-                    Text("按 95 kWh 标称容量估算的电池净缺口，不含充电损耗。").font(.caption).foregroundStyle(.secondary)
+                    Text("按 \(capacityText) kWh 标称容量估算的电池净缺口，不含充电损耗。").font(.caption).foregroundStyle(.secondary)
                 }
                 Text(advice(p)).font(.subheadline.weight(.medium))
                     .foregroundStyle(p.needsCharge ? colors.amber : Color.primary)
@@ -442,7 +444,7 @@ private struct ChargeActions: View {
         let center = UNUserNotificationCenter.current()
         do {
             guard try await center.requestAuthorization(options: [.alert, .sound]) else {
-                message = "未获得通知权限，请在「设置 → 通知 → 001」中允许通知。"
+                message = "未获得通知权限，请在「设置 → 通知」中允许本 App 发送通知。"
                 return
             }
             let seconds = date.timeIntervalSinceNow

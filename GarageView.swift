@@ -286,6 +286,10 @@ struct GarageHero:View {
                     summary
                 }
                 Spacer(minLength:0)
+                if !custom && store.vehicle.model != "001" {
+                    Text("001 示意图").font(.caption2.weight(.medium))
+                        .foregroundStyle(ink).frame(maxWidth:.infinity,alignment:.trailing)
+                }
                 HStack(spacing:8) {
                     Button(action:appearance){
                         Label("背景",systemImage:"photo.on.rectangle").font(.footnote.weight(.medium)).padding(.horizontal,12).frame(height:42).garageGlass()
@@ -310,24 +314,32 @@ struct GarageHero:View {
         .onChange(of:background){_,_ in annotated=false}
         .fullScreenCover(isPresented:$viewer){GarageViewer(angle:$position,background:$background)}
     }
+    private var quickStamp:String {
+        guard !store.isDemo else {return "演示 · 使用我的数据"}
+        guard let at=store.latest?.at else {return "录入车况"}
+        let short=at.formatted(.dateTime.hour(.twoDigits(amPM:.omitted)).minute())
+        if Calendar.current.isDateInToday(at) {return short+" · 本机"}
+        return at.formatted(.dateTime.month(.defaultDigits).day())+" "+short
+    }
     private var header:some View {
         HStack(spacing:8){
             Button(action:appearance){
                 HStack(spacing:5){
-                    Text("车主自制").font(.system(size:13,weight:.semibold))
-                    Text("001").font(.system(size:16,weight:.semibold,design:.rounded))
+                    Text("车主自制").font(.system(size:13,weight:.semibold)).fixedSize()
+                    Text(store.vehicle.model).font(.system(size:16,weight:.semibold,design:.rounded))
+                        .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.75)
                     Image(systemName:"chevron.down").font(.system(size:10,weight:.bold))
                 }.frame(minHeight:42).foregroundStyle(ink)
-            }.accessibilityLabel("爱车封面")
+            }.accessibilityLabel("爱车封面，"+store.vehicle.model)
             Spacer(minLength:0)
             Button(action:sync) {
                 TimelineView(.periodic(from:.now,by:60)) { _ in
-                    Label(store.isDemo ? "演示 · 使用我的数据":store.currentNote,
+                    Label(quickStamp,
                           systemImage:store.isDemo ? "play.circle":(store.latest != nil && store.stale ? "clock.badge.exclamationmark":"internaldrive"))
                     .font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
-                    .padding(.horizontal,12).frame(height:40).garageGlass()
+                    .padding(.horizontal,10).frame(height:40).garageGlass()
                 }
-            }
+            }.layoutPriority(1)
             if !store.isDemo {
                 Button(action:inspect) {
                     Image(systemName:"square.and.pencil").frame(width:40,height:40).garageGlass()

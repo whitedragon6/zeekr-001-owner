@@ -38,8 +38,9 @@
         : {...aggregate(all), basis: '该场景暂无记录，采用全部实测'};
     }
     const [cost] = costs(state);
-    return {rate: cost ? 95 / cost[1] : 0, count: 0, km: 0,
-      basis: cost ? '标称 95 kWh · ' + cost[0] + '电耗 ' + n(cost[1], 2) + ' 度/百公里' : '等待实测或参考电耗'};
+    const capacity = window.batteryKWh;
+    return {rate: cost && capacity ? capacity / cost[1] : 0, count: 0, km: 0, referenceCost: cost?.[1],
+      basis: cost && capacity ? '按 ' + capacity + ' kWh · ' + cost[0] + '电耗 ' + n(cost[1], 2) + ' 度/百公里' : '等待实测或参考电耗'};
   };
 
   const remaining = s => inRange(s.soc, 0, 100) && inRange(s.reserve, 0, 100)
@@ -57,10 +58,10 @@
     if (remaining(s) === null) hint = '填写当前电量和预留电量即可试算。';
     else if (!f.rate) hint = '填写百公里电耗、导入行程统计或保存一段实测。';
     else if (s.soc <= s.reserve) hint = '当前电量已达到或低于预留值。';
-    else if (!f.count) hint = '按标称容量折算，尚无个人实测。';
+    else if (!f.count) hint = '按设置的电池容量折算，尚无个人实测。';
     else if (f.count < 3) hint = '样本较少，建议再记录相似路况。';
     return `<div class="r-km"><strong>${distanceLabel(s, f.rate)}</strong> km</div>
-      <div>${f.basis}</div>${evidence ? '<div class="mini">' + evidence + '</div>' : ''}
+      <div>${window.esc(f.basis)}</div>${evidence ? '<div class="mini">' + evidence + '</div>' : ''}
       <div class="mini r-note">${hint}</div>`;
   }
 
@@ -73,13 +74,13 @@
       <span class="mini muted">${f.count} 段 · ${n(f.km)} km</span><b>${n(f.rate, 2)} km</b></div>
       <meter min="0" max="${max}" value="${f.rate}" aria-label="${label}每百分点可行驶里程"></meter>
     </div>`).join('');
-    const notes = costs(s).map(([name, cost]) => `<div class="row mini"><span>${name} · ${n(cost, 2)} 度/百公里</span><b>${distanceLabel(s, 95 / cost)} km</b></div>`).join('');
+    const notes = (window.batteryKWh ? costs(s) : []).map(([name, cost]) => `<div class="row mini"><span>${name} · ${n(cost, 2)} 度/百公里</span><b>${distanceLabel(s, window.batteryKWh / cost)} km</b></div>`).join('');
     return `<h3>每下降 1 个百分点能跑多远</h3>
       <div class="r-switch">${[['scene','路况'],['climate','气温'],['speed','平均车速']].map(([key,title]) =>
         `<button type="button" data-r-by="${key}" aria-pressed="${by === key}">${title}</button>`).join('')}</div>
       ${lines}
       <p class="mini muted">${groups.length < 2 ? '至少记录两组不同条件，才方便比较。' : '各组按总里程除以电量总降幅计算。'} 未标记的区间不参与分组。</p>
-      ${notes ? '<h3>按标称容量对照</h3>' + notes + '<p class="mini muted">按 95 kWh 和预留后的电量折算。综合电耗按行程总耗电量和总里程计算。</p>' : ''}`;
+      ${notes ? '<h3>按电池容量对照</h3>' + notes + '<p class="mini muted">按 ' + window.batteryKWh + ' kWh 和预留后的电量折算。综合电耗按行程总耗电量和总里程计算。</p>' : ''}`;
   }
 
   function history(s) {

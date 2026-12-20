@@ -171,8 +171,8 @@ struct Cockpit: View {
                             if side != .trailing,let rate=store.journey.suggestedRate,rate>0 {
                                 VStack(alignment:.leading,spacing:9){
                                     Label("近期行驶对照",systemImage:"gauge.with.dots.needle.33percent").font(.headline)
-                                    Text(String(format:"%.1f kWh/100 km",95/rate)).numberStyle(24,.semibold)
-                                    Text(String(format:"%d 段 · %.1f km。按 95 kWh 标称容量与电量降幅换算，不计入月报。",store.journey.eligibleCount,store.journey.eligibleKM)).font(.caption).foregroundStyle(.secondary)
+                                    Text(String(format:"%.1f kWh/100 km",store.capacity/rate)).numberStyle(24,.semibold)
+                                    Text(String(format:"%d 段 · %.1f km。按 %@ kWh 标称容量与电量降幅换算，不计入月报。",store.journey.eligibleCount,store.journey.eligibleKM,store.capacityText)).font(.caption).foregroundStyle(.secondary)
                                     Button("核对行驶区间"){store.section = .rides}
                                 }.slab()
                             }
@@ -181,7 +181,7 @@ struct Cockpit: View {
                                 km=value;round=false;jump(.route)
                             })
                         } else if store.section == .rest {
-                            RestInsights(journey:store.journey,panel:side)
+                            RestInsights(journey:store.journey,panel:side,capacity:store.capacity,capacityText:store.capacityText)
                         } else {
                             if side != .trailing, !store.importedTrips.isEmpty {
                                 Button {reports()} label:{
@@ -191,7 +191,7 @@ struct Cockpit: View {
                             HistoryPane(journey:store.journey,picked:$store.picked,panel:side,toggle:store.toggle)
                         }
                     case .route:
-                        RoutePane(panel:side,soc:car?.soc,rate:store.rate,basis:store.basis,km:$km,round:$round,reserve:$reserve,stale:store.stale,sourceTime:store.currentNote,demo:store.isDemo,openStations:{tool("stations")})
+                        RoutePane(panel:side,soc:car?.soc,rate:store.rate,basis:store.basis,km:$km,round:$round,reserve:$reserve,stale:store.stale,sourceTime:store.currentNote,demo:store.isDemo,capacity:store.capacity,capacityText:store.capacityText,openStations:{tool("stations")})
                         if side != .leading {
                             if !store.isDemo {
                                 Label("按手动记录和导入的历史估算，出发前请核对最新电量。",systemImage:"info.circle").font(.footnote).foregroundStyle(.secondary).slab()
@@ -378,7 +378,7 @@ struct Cockpit: View {
                 action("square.and.arrow.down","导入历史","月报、行程与文件"){reports()}
                 action("fan.fill","车辆控制","关联自己创建的快捷指令"){showControls=true}
                     .accessibilityIdentifier("more.controls")
-                action("internaldrive","数据来源",store.currentNote){overlay = .link}
+                action("car.side","车辆与数据",store.isDemo ? "演示模式 · 使用我的数据":"\(store.vehicle.model) · \(store.capacityText) kWh"){overlay = .link}
                 action("photo.on.rectangle","爱车封面","在手机上选取照片"){overlay = .appearance}
                 action("waveform.path.ecg","个人续航",store.basis){overlay = .model}
                 separator
@@ -407,19 +407,16 @@ struct Cockpit: View {
                 if item == .link {
                     if store.isDemo {
                         Section {
-                            Label("正在体验 001",systemImage:"car.fill").font(.headline)
+                            Label("正在体验极氪车主手记",systemImage:"car.fill").font(.headline)
                             Text("车辆、行程和账本都是演示数据。可以切换背景、查看能耗，或在出行页试算往返电量。演示中不会执行车控。")
                         }
-                        Section {
-                            Button("使用我的数据"){
-                                store.startPersonal()
-                                if !store.isDemo {overlay=nil; energyMonth=""; km=0; round=false; reserve=15; forecastKM=100; forecastDays=1}
-                            }
-                            if let error=store.lastError {Text(error).foregroundStyle(.orange)}
-                        } footer: {Text("退出后不再显示演示记录，保留车库外观。接着在座驾页更新车况，在历史页导入自己的月报。")}
+                    }
+                    VehicleSettings(store:store){ first in
+                        if first {energyMonth=""; km=0; round=false; reserve=15; forecastKM=100; forecastDays=1}
+                        overlay=nil
                     }
                     Section("本机模式") {
-                        Text("个人自制，未经极氪官方授权或认证。车主版不登录极氪账号，也不自动读取车况。电量和里程以你保存的读数为准。请在停车后操作。")
+                        Text("车主自制，未经极氪官方授权或认证。本应用不登录极氪账号，也不自动读取车况。电量和里程以你保存的读数为准。请在停车后操作。")
                         if !store.isDemo {
                             if let latest=store.latest {LabeledContent("最近记录",value:stamp(latest.at))}
                             Button("更新车况"){overlay=nil; tool("reading")}
@@ -440,7 +437,7 @@ struct Cockpit: View {
                     }
                     Section {
                         GaragePicker(selection:$backdrop,photo:store.photo)
-                    } header:{Text("选择背景")}
+                    } header:{Text("选择背景")} footer:{Text("内置车图为 001 示意，可选取自己的照片作为封面。")}
                     if !store.isDemo {
                         Section {
                             PhotosPicker(selection:$selection,matching:.images){Label("选取本机照片",systemImage:"photo")}
@@ -458,16 +455,16 @@ struct Cockpit: View {
                         LabeledContent("样本里程",value:String(format:"%.1f km",store.journey.eligibleKM))
                     }
                     Section {
-                        Text("连续行驶至少 20 km、电量下降至少 10 个百分点，按合格区间总里程除以总降幅。采样无法识别所有短暂停车或补电，可在历史中排除异常区间。没有有效样本时，月报按标称 95 kWh 折算。实际续航受天气、路况和用车习惯影响。")
+                        Text("连续行驶至少 20 km、电量下降至少 10 个百分点，按合格区间总里程除以总降幅。采样无法识别所有短暂停车或补电，可在历史中排除异常区间。没有有效样本时，月报按标称 \(store.capacityText) kWh 折算。实际续航受天气、路况和用车习惯影响。")
                         Button("能耗模型"){overlay=nil;store.section = .energy;jump(.history)}
                         Button("查看行驶历史"){overlay=nil;store.section = .rides;jump(.history)}
                         if !store.isDemo {Button("手动校准与实测"){overlay=nil;tool("range")}}
                     }.font(.subheadline)
                 }
             }
-            .navigationTitle(item == .link ? "数据来源":item == .model ? "个人续航":"爱车封面")
+            .navigationTitle(item == .link ? "车辆与数据":item == .model ? "个人续航":"爱车封面")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar{ToolbarItem(placement:.confirmationAction){Button("完成"){overlay=nil}}}
+            .toolbar{ToolbarItem(placement:.cancellationAction){Button("关闭"){overlay=nil}}}
             .onChange(of:selection){_,value in
                 guard let value else{return}
                 Task{
@@ -479,4 +476,47 @@ struct Cockpit: View {
         }.tint(blue)
     }
     private func stamp(_ date:Date)->String {date.formatted(.dateTime.month(.defaultDigits).day().hour().minute())}
+}
+
+private struct VehicleSettings: View {
+    @ObservedObject var store:DriveStore
+    let saved:(Bool)->Void
+    @State private var name=""
+    @State private var kWh=""
+    private var spec:VehicleSpec? {VehicleSpec(name,kWh)}
+
+    var body:some View {
+        Section {
+            LabeledContent("车型") {
+                TextField("例如 001、7X",text:$name)
+                    .multilineTextAlignment(.trailing).autocorrectionDisabled()
+            }
+            HStack {
+                Text("标称电池容量")
+                TextField("按本车配置填写",text:$kWh).multilineTextAlignment(.trailing)
+                    .keyboardType(.decimalPad)
+                Text("kWh").foregroundStyle(.secondary)
+            }
+            if spec==nil && !name.isEmpty && !kWh.isEmpty {
+                Text("车型最多 16 个字符，容量 10–250 kWh，最多两位小数。")
+                    .font(.footnote).foregroundStyle(.orange)
+            }
+            Button(store.isDemo ? "使用我的数据":"保存车辆信息"){
+                guard let spec else{return}
+                let first=store.isDemo
+                if first {store.startPersonal()}
+                guard !store.isDemo else{return}
+                store.saveVehicle(spec)
+                saved(first)
+            }.disabled(spec==nil || (!store.isDemo && spec==store.vehicle))
+            if let error=store.lastError {Text(error).foregroundStyle(.orange)}
+        } header:{
+            Text("我的纯电车")
+        } footer:{
+            Text(store.isDemo ? "同一车型可能有多种电池容量，请按本车配置填写。保存后退出演示，保留车库外观。":"只保存一辆车。修正容量会更新估算，保留历史。修改车型不会切换车辆、切换极氪账号或改变快捷指令的目标。")
+        }
+        .onAppear {
+            if !store.isDemo {name=store.vehicle.model;kWh=store.capacityText}
+        }
+    }
 }

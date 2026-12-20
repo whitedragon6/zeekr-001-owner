@@ -106,9 +106,11 @@ private final class VehicleController: UIViewController, WKNavigationDelegate, W
     }
 
     private var snapshot: [String:Any] {
-        var body: [String:Any] = ["basis":store.basis, "measured":store.journey.eligibleCount>0,
+        var body: [String:Any] = ["capacity":store.capacity, "basis":store.basis, "measured":store.journey.eligibleCount>0,
                                   "reserve":UserDefaults.standard.object(forKey:"trip.reserve") as? Double ?? 15.0]
-        if let rate=store.rate { body["rate"]=rate }
+        // Web already owns the manual reference and samples. Only share independent estimates.
+        if store.journey.eligibleCount>0 || (store.manualRate == nil && store.importedRate == nil),
+           let rate=store.rate { body["rate"]=rate }
         if let car=store.localReading {
             let fmt=ISO8601DateFormatter()
             fmt.formatOptions=[.withInternetDateTime,.withFractionalSeconds]
@@ -186,6 +188,9 @@ private final class VehicleController: UIViewController, WKNavigationDelegate, W
             let config = WKWebViewConfiguration()
             config.websiteDataStore = .default()
             config.userContentController.add(list)
+            config.userContentController.addUserScript(WKUserScript(
+                source: "window.batteryKWh = \(store.capacity);",
+                injectionTime: .atDocumentStart, forMainFrameOnly: true))
             let bridge = Bridge()
             bridge.owner = self
             for name in ["pickVehicle", "scheduleReminder", "shareFile", "openChargingMap", "clearLocalAlert", "captureDone","legacyState"] {
@@ -225,7 +230,7 @@ private final class VehicleController: UIViewController, WKNavigationDelegate, W
 
     private func ask(_ message: String, accept: String, canCancel: Bool = true, reply: @escaping (Bool) -> Void) {
         guard presentedViewController == nil else { reply(false); return }
-        let alert = UIAlertController(title: "001", message: message, preferredStyle: .alert)
+        let alert = UIAlertController(title: "极氪车主手记", message: message, preferredStyle: .alert)
         if canCancel { alert.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in reply(false) }) }
         alert.addAction(UIAlertAction(title: accept, style: .default) { _ in reply(true) })
         present(alert, animated: true)
@@ -261,10 +266,16 @@ private final class VehicleController: UIViewController, WKNavigationDelegate, W
             if body["eraseReadings"] as? Bool == true { store.clearLocalReadings() }
             if let bills=body["bills"],let data=try? JSONSerialization.data(withJSONObject:bills),
                let items=try? JSONDecoder().decode([LedgerItem].self,from:data) {store.bills=items}
-            if let rate=body["rate"] as? Double, rate>0 {
-                if body["real"] as? Bool == true {store.manualRate=rate;store.importedRate=nil}
-                else {store.importedRate=rate;store.manualRate=nil}
-            }else{store.manualRate=nil;store.importedRate=nil}
+            if body["real"] as? Bool == true,let rate=body["rate"] as? Double,(0.5...15).contains(rate) {
+                store.manualRate=rate
+                store.importedRate=nil
+            } else {
+                // A message queued before a profile edit can carry the old km-per-percent.
+                store.manualRate=nil
+                store.importedRate=(body["referenceCost"] as? Double).flatMap {
+                    (5...150).contains($0) ? store.capacity / $0 : nil
+                }
+            }
             let fmt=ISO8601DateFormatter()
             fmt.formatOptions=[.withInternetDateTime,.withFractionalSeconds]
             if let source=body["source"] as? [String:Any], let at=source["at"] as? String,let date=fmt.date(from:at),
@@ -370,7 +381,7 @@ private final class VehicleController: UIViewController, WKNavigationDelegate, W
         }
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let file = dir.appendingPathComponent(suffix == "json" ? "001-备份.json" : "001-提醒.ics")
+        let file = dir.appendingPathComponent(suffix == "json" ? "极氪车主手记-备份.json" : "极氪车主手记-提醒.ics")
         do {
             try fm.createDirectory(at: dir, withIntermediateDirectories: false)
             try Data(text.utf8).write(to: file, options: [.atomic, .completeFileProtection])

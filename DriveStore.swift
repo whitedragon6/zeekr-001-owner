@@ -23,6 +23,23 @@ private struct JournalFile: Codable {
     var arrivals: ArrivalArchive?
 }
 
+struct VehicleSpec: Equatable {
+    let model:String
+    let kWh:Double
+
+    init?(_ name:String, _ raw:String) {
+        let label=name.trimmingCharacters(in:.whitespacesAndNewlines)
+        let value=raw.trimmingCharacters(in:.whitespaces).replacingOccurrences(of:",",with:".")
+        guard (1...16).contains(label.count), label.rangeOfCharacter(from:.controlCharacters)==nil,
+              value.range(of:#"^[0-9]{1,3}(\.[0-9]{1,2})?$"#,options:.regularExpression) != nil,
+              let number=Double(value),(10...250).contains(number) else {return nil}
+        model=label
+        kWh=number
+    }
+    static let example=VehicleSpec("001","95")!
+    var amount:String {kWh.formatted(.number.locale(Locale(identifier:"en_US_POSIX")).precision(.fractionLength(0...2)))}
+}
+
 @MainActor final class DriveStore: ObservableObject {
     @Published var tab: Deck = .home
     @Published var picked: Date?
@@ -43,6 +60,17 @@ private struct JournalFile: Codable {
     var closeTool: () -> Void = {}
     @Published var lastError: String?
     @Published private(set) var isDemo = !UserDefaults.standard.bool(forKey:"ownerMode")
+    @Published private(set) var vehicle=VehicleSpec.example
+    var capacity:Double {vehicle.kWh}
+    var capacityText:String {vehicle.amount}
+
+    func saveVehicle(_ next:VehicleSpec) {
+        guard !isDemo, next != vehicle else {return}
+        if let rate=importedRate {importedRate=rate * next.kWh / capacity}
+        UserDefaults.standard.set([next.model,next.amount],forKey:"owner.vehicle")
+        vehicle=next
+        updateWeb()
+    }
     @Published var journey = Journey([])
     @Published var bills = [LedgerItem]()
     @Published var photo: UIImage?
@@ -64,8 +92,8 @@ private struct JournalFile: Codable {
         if let rate=journey.suggestedRate {return rate}
         if let manualRate {return manualRate}
         if let importedRate {return importedRate}
-        if consumption.drivingTests>=3, let dynamic=consumption.driving, (5...150).contains(dynamic) {return 95/dynamic}
-        if let ec=consumption.overall,(5...150).contains(ec) { return 95/ec }
+        if consumption.drivingTests>=3, let dynamic=consumption.driving, (5...150).contains(dynamic) {return capacity/dynamic}
+        if let ec=consumption.overall,(5...150).contains(ec) { return capacity/ec }
         return nil
     }
     var basis:String {
@@ -112,6 +140,8 @@ private struct JournalFile: Codable {
             updateModel()
             return
         }
+        if let values=UserDefaults.standard.stringArray(forKey:"owner.vehicle"),values.count==2,
+           let saved=VehicleSpec(values[0],values[1]) {vehicle=saved}
         do { try prepareJournal() }
         catch { lastError="暂时无法读取本机缓存，请解锁后再试。" }
     }

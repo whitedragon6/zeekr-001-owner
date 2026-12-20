@@ -24,7 +24,7 @@ shield:'M12 2L20 5V11Q20 18 12 22Q4 18 4 11V5ZM9 12L11 14L16 9'
 };
 function icon(name){return `<svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]||icons.more}"/></svg>`}
 const tabs={home:'车况',range:'续航',charge:'补能',cost:'账本',more:'更多'};
-const names={board:'我的双栏',home:'001',range:'个人续航',charge:'出行与补能',cost:'用车账本',more:'更多工具',stations:'充电站对比',health:'停车与胎压',data:'本机数据',parking:'停车计时',brief:'出发简报',radius:'可达距离',habits:'用车习惯'};
+const names={board:'我的双栏',home:'极氪车主手记',range:'个人续航',charge:'出行与补能',cost:'用车账本',more:'更多工具',stations:'充电站对比',health:'停车与胎压',data:'本机数据',parking:'停车计时',brief:'出发简报',radius:'可达距离',habits:'用车习惯'};
 let tab='home',timer,warning='';
 let locked=false;
 try{const previous=localStorage.getItem(key);window.db=previous?sanitizeLocal(JSON.parse(previous)):blank()}catch{window.db=blank();locked=true;warning='本机工具记录读取失败，原记录已保留。请检查设备日期和存储空间。'}
@@ -42,7 +42,7 @@ window.go=dest=>{
 function route(){if(window.speechSynthesis?.speaking)window.speechSynthesis.cancel();const k=location.hash.slice(1);tab=Object.hasOwn(names,k)?k:'home';if($('sheet').open)$('sheet').close();paint();window.scrollTo(0,0)}
 function paint(){
  const mainTab=Object.hasOwn(tabs,tab)?tab:'more';
- $('head').innerHTML=`<div class="brand"><img src="./icon.png" alt=""><div><h1>${names[tab]}</h1><small>001 车主版 · 按 95 kWh 试算</small></div></div>`+(mainTab!==tab?'<button class="btn plain" data-go="more">返回工具</button>':`<button type="button" class="circle" data-go="data" aria-label="本机数据">${icon('shield')}</button>`);
+ $('head').innerHTML=`<div class="brand"><img src="./icon.png" alt=""><div><h1>${names[tab]}</h1><small>${window.batteryKWh?'按 '+window.batteryKWh+' kWh 试算':'本机工具'}</small></div></div>`+(mainTab!==tab?'<button class="btn plain" data-go="more">返回工具</button>':`<button type="button" class="circle" data-go="data" aria-label="本机数据">${icon('shield')}</button>`);
  $('nav').innerHTML=Object.entries({...tabs,parking:'停车'}).map(([k,v])=>`<button class="${k==='parking'?'wideonly':''}" data-go="${k}" ${(tab==='parking'?k==='parking':mainTab===k)?'aria-current="page"':''}>${icon(k==='parking'?'clock':k)}${v}</button>`).join('');
  const fn={board:window.boardPage,home:homePage,data:window.dataPage,parking:window.parkingPage,range:window.rangePage,charge:window.chargePage,cost:window.costPage,stations:window.stationsPage,health:window.healthPage}[tab];
  $('page').innerHTML=(warning?`<p class="statusmsg">${warning}</p>`:'')+(fn?fn():window.toolsPage(tab))
@@ -64,10 +64,10 @@ function homePage(){
  return `<div class="stack">
  <section class="hero">
  <div class="row"><span class="state">${known?'上次电量 · 非实时':'我的座驾'}</span><button type="button" data-cover aria-label="更换爱车封面"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" class="icon"><path d="M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>封面</button></div>
- <div class="row"><div class="heroNum">${known?db.soc+'<span class="unit">%</span>':'001'}</div>
+ <div class="row"><div class="heroNum">${known?db.soc+'<span class="unit">%</span>':'—'}</div>
  <button type="button" data-update class="heroBtn">${known?'更新车况':'记录车况'}</button></div>
- <div class="tag">${saved}${db.reported?' · 车况更新 '+esc(db.reported):''}</div>
- <img class="wall" src="./side-layer.png" alt="白色 001 侧面">
+ <div class="tag">${saved}${db.reported?' · 车况更新 '+esc(db.reported):''}<span class="illustration"> · 车辆示意图</span></div>
+ <img class="wall" src="./side-layer.png" alt="车辆侧面示意图">
  <div class="stats"><div><small class="tag">表显续航</small><b>${val(db.range,' km')}</b></div><div><small class="tag">可用估算</small><b style="color:var(--ink)">${val(km,' km')}</b></div><div><small class="tag">预留电量</small><b>${db.reserve}%</b></div></div>
  </section>
  ${!known?'<div class="mini muted" style="margin:0 3px">点「记录车况」可手动填写或选择极氪截图，核对后再保存。</div>':''}

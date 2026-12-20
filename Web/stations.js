@@ -7,7 +7,7 @@
   const safe = s => window.esc(String(s));
   const stations = () => window.db.stations || [];
   const alias = s => s !== '__proto__' && typeof s === 'string' && /^[\p{L}0-9 _-]{1,12}$/u.test(s) && s.trim() && !/[0-9]{5}|[路街道][0-9]/.test(s);
-  let kwh = '', order = 'money', hourly = '';
+  let kwh = '', order = 'money', hourly = '', fromPlan = false;
 
   function number(raw, max, min=0, digits=2) {
     const s = String(raw??'').trim();
@@ -31,8 +31,8 @@
     const {rate} = window.forecast(window.db,p.scene);
     if (!Number.isFinite(rate) || rate<=0) return null;
     const target = Math.ceil(p.km*(p.round===true ? 2:1)/rate+reserve-1e-9);
-    if (target>100 || target<=soc) return null;
-    return Math.ceil((target-soc)*9.5-1e-9)/10;
+    if (!window.batteryKWh || target>100 || target<=soc) return null;
+    return Math.ceil((target-soc)*window.batteryKWh/10-1e-9)/10;
   }
 
   function comparison() {
@@ -100,6 +100,7 @@
 
   window.stationsPage = () => {
     const planned = planEnergy();
+    if (fromPlan) kwh = planned ? String(planned) : '';
     return `<style>
      .z-root .card{overflow-wrap:anywhere}.z-root [hidden]{display:none!important}
      .z-root [data-z-error]:empty{display:none}.z-root .z-sort{display:flex;background:#eff3f1;border-radius:13px;padding:4px}
@@ -110,7 +111,7 @@
       <section class="card stack">
         <label>计划充入电量 · kWh<input data-z-kwh inputmode="decimal" placeholder="输入预计充入度数" value="${safe(kwh)}"></label>
         ${planned?`<button type="button" class="btn alt" data-z-plan>按已保存行程填入 ${planned} kWh</button>
-        <p class="mini muted">根据记录电量与建议出发电量之差，按标称 95 kWh 折算，未计充电损耗。</p>`:''}
+        <p class="mini muted">根据记录电量与建议出发电量之差，按设置的 ${window.batteryKWh} kWh 折算，未计充电损耗。</p>`:''}
         <div class="z-sort">${Object.entries(labels).map(([key,text])=>'<button type="button" aria-pressed="'+(order===key)+'" data-z-order="'+key+'">'+text+'</button>').join('')}</div>
         <label data-z-hour-wrap ${order==='score'?'':'hidden'}>时间价值 · 元/小时<input data-z-hour inputmode="decimal" value="${safe(hourly)}" placeholder="填写你的时间成本"></label>
       </section>
@@ -134,7 +135,7 @@
   document.addEventListener('input', e=>{
     const root = e.target.closest('[data-z-root]');
     if (!root) return;
-    if (e.target.matches('[data-z-kwh]')) kwh=e.target.value;
+    if (e.target.matches('[data-z-kwh]')) { kwh=e.target.value; fromPlan=false; }
     else if (e.target.matches('[data-z-hour]')) hourly=e.target.value;
     else if (e.target.name==='alias') return showSource(e.target.form);
     else return;
@@ -157,6 +158,7 @@
     if ('zPlan' in data) {
       const energy = planEnergy();
       if (!energy) return;
+      fromPlan = true;
       kwh = String(energy);
       root.querySelector('[data-z-kwh]').value=kwh;
       return update(root);

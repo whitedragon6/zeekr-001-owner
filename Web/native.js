@@ -12,7 +12,7 @@
  const report=action=>{
    if(locked)return;
    const metric=savedForecast(db);
-   const state={bills:db.bills,rate:metric.rate||null,real:metric.count>0};
+   const state={bills:db.bills,rate:metric.rate||null,real:metric.count>0,referenceCost:metric.referenceCost??null};
    if(['settings','replace','erase'].includes(action))state.reserve=db.reserve;
    if(action==='erase')state.eraseReadings=true;
    if(['load','settings','replace','capture'].includes(action)&&db.updatedAt&&numeric(db.soc,100)){
@@ -37,17 +37,23 @@
    }catch{return false}
  };
  window.iosFeed=value=>{
-   if(!source)report('load');
+   const first=!source;
    source=value;
+   const cap=value.capacity;
+   const changed=Number.isFinite(cap)&&cap>=10&&cap<=250&&Math.round(cap*100)/100===cap&&cap!==window.batteryKWh;
+   if(changed)window.batteryKWh=cap;
+   if(first||changed)report(first?'load':'capacity');
    if(locked||$('sheet').open)return;
    const newer=value.at&&(!db.updatedAt||db.updatedAt<value.at);
-   if(!newer&&db.reserve===value.reserve)return;
-   const next={...db,reserve:value.reserve};
-   if(newer)Object.assign(next,{soc:value.soc,range:value.range,odometer:value.odometer,reported:null,
-     updatedAt:value.at,plan:db.plan?{...db.plan,plug:'unknown',plugAt:null}:null});
-   try{
-     localStorage.setItem(key,JSON.stringify(sanitizeLocal(next)));
-     window.db=next;
-   }catch{window.toast('未能保存本机车况或预留，请检查本机存储。')}
+   if(newer||db.reserve!==value.reserve){
+     const next={...db,reserve:value.reserve};
+     if(newer)Object.assign(next,{soc:value.soc,range:value.range,odometer:value.odometer,reported:null,
+       updatedAt:value.at,plan:db.plan?{...db.plan,plug:'unknown',plugAt:null}:null});
+     try{
+       localStorage.setItem(key,JSON.stringify(sanitizeLocal(next)));
+       window.db=next;
+     }catch{window.toast('未能保存本机车况或预留，请检查本机存储。')}
+   }
+   if(changed)paint();
  };
 })();

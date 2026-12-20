@@ -153,7 +153,7 @@ struct ReadVehicleCapture: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         guard UserDefaults.standard.bool(forKey: "ownerMode") else {
-            return .result(dialog: "请先打开「001」退出演示，开始使用本机记录。")
+            return .result(dialog: "请先打开「极氪车主手记」退出演示，开始使用本机记录。")
         }
         let data = image.data
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -177,7 +177,7 @@ struct ReadVehicleCapture: AppIntent {
                 return .result(dialog: "截图过期或已有相同时间或更新的待核对车况。")
             }
             await MainActor.run { NotificationCenter.default.post(name: CaptureInbox.updated, object: nil) }
-            return .result(dialog: "请打开「001」核对。时分按北京时间今天推算，无法分辨昨天同一时间的截图。")
+            return .result(dialog: "请打开「极氪车主手记」核对。时分按北京时间今天推算，无法分辨昨天同一时间的截图。")
         } catch {
             return .result(dialog: "未能读取或暂存车况，请解锁手机后重试。")
         }

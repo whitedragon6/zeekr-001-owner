@@ -18,7 +18,7 @@ struct SceneView: View {
     private var motion:Double? {
         if store.isDemo {return profile.prediction(km)}
         guard km>0,let rate=store.rate,rate>0 else {return nil}
-        return km/rate*0.95
+        return km/rate*store.capacity/100
     }
     private var weatherColor:Color {[.blue,.teal,.orange][band]}
     private func number(_ value:Double?,_ n:Int=2)->String {
@@ -86,7 +86,7 @@ struct SceneView: View {
                     .foregroundStyle(Color.accentColor).contentTransition(.numericText())
                 Text("kWh").foregroundStyle(.secondary)
                 Spacer()
-                if let motion {Text("约 "+number(motion/0.95,1)+"% 电量").font(.subheadline)}
+                if let motion {Text("约 "+number(motion*100/store.capacity,1)+"% 电量").font(.subheadline)}
             }.lineLimit(1).minimumScaleFactor(0.64)
             HStack {
                 Text("全天总里程")
@@ -113,7 +113,7 @@ struct SceneView: View {
             }
             if let motion {
                 LabeledContent("折合百公里",value:number(motion*100/km)+" kWh").font(.subheadline)
-                Text(store.isDemo ? "按一天内所有行程估计。电量按标称 95 kWh 折算，不含静态用电。":"按 95 kWh 标称容量折算。综合电耗或实测区间可能包含停放用电。")
+                Text(store.isDemo ? "按一天内所有行程估计。电量按标称 \(store.capacityText) kWh 折算，不含静态用电。":"按 \(store.capacityText) kWh 标称容量折算。综合电耗或实测区间可能包含停放用电。")
                     .font(.caption).foregroundStyle(.secondary)
                 if store.isDemo {
                 Button {apply(km);dismiss()} label:{

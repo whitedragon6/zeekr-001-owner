@@ -45,7 +45,11 @@ enum CarAction: Hashable, Identifiable {
 
     var id: String { spec.id }
     var label: String { spec.label }
-    var shortcut: String { "001 · " + label }
+    var shortcut: String {
+        // Existing v1 associations must never be silently pointed at a different shortcut.
+        let legacy=UserDefaults.standard.stringArray(forKey:"owner.manualActions.v1") ?? []
+        return (legacy.contains(id) ? "001 · " : "极氪车主手记 · ") + label
+    }
     var note: String {
         switch self {
         case .lock: "请先确认车内人员安全。完成后请在极氪 App 核实门锁。"
@@ -58,7 +62,7 @@ enum CarAction: Hashable, Identifiable {
         case .sentryOn: "请留意停车环境和额外耗电。"
         case .heatOff, .fanOff: "此动作不区分座位，关闭范围由车辆决定。"
         case .heat, .wheelOn: "请确认相关座位适合加热。"
-        case .status: "仅交给官方动作查看，不会把结果导入「001」。"
+        case .status: "仅交给官方动作查看，不会把结果导入「极氪车主手记」。"
         default: "请在停车时使用，并核对车辆和车内人员情况。"
         }
     }
@@ -161,8 +165,8 @@ private extension CarAction {
 }
 
 @MainActor final class ControlRelay:ObservableObject {
-    private static let key="owner.manualActions.v1"
-    @Published private(set) var consent=ControlConsent(names:UserDefaults.standard.stringArray(forKey:key) ?? [])
+    private static let key="owner.manualActions.v2"
+    @Published private(set) var consent=ControlConsent(names:UserDefaults.standard.stringArray(forKey:key) ?? UserDefaults.standard.stringArray(forKey:"owner.manualActions.v1") ?? [])
     @Published var result: String?
     @Published private(set) var opening=false
     private var now:TimeInterval { ProcessInfo.processInfo.systemUptime }
@@ -440,7 +444,7 @@ struct ControlPanel: View {
             title("车锁与寻车","lock.shield")
             pair(.lock,.unlock,first:"上锁",second:"解锁",icon1:"lock",icon2:"lock.open")
             pair(.flash,.horn,first:"闪灯",second:"闪灯鸣笛")
-            Text("本机无法判断行驶状态。请确认停妥及目标车辆，解锁需验证机主身份。")
+            Text("本机车型名称不会切换极氪 App 的选车。请确认已停妥和目标车辆，解锁需验证机主身份。")
                 .font(.caption).foregroundStyle(.secondary)
         }.controlCard()
     }
@@ -549,7 +553,7 @@ private struct ShortcutManager:View {
                         }
                     }
                 } header: {Text("极氪汽车 · 按需配置")}
-                footer: {Text("本机只记录已关联的动作。「001」无法读取 iPhone 的快捷指令库或确认执行结果。请核对同名指令与极氪当前选车。")}
+                footer: {Text("本机只记录已关联的动作。「极氪车主手记」无法读取 iPhone 的快捷指令库或确认执行结果。请核对同名指令与极氪当前选车。")}
             }.navigationTitle("管理快捷指令").navigationBarTitleDisplayMode(.inline)
             .toolbar {ToolbarItem(placement:.confirmationAction){Button("完成"){dismiss()}}}
             .sheet(item:$selected){item in ShortcutSetup(item:item,relay:relay,store:store)}
@@ -617,7 +621,7 @@ private struct ShortcutSetup:View {
                     if marked {
                         Button("取消本机关联",role:.destructive){relay.mark(item,false,store:store);dismiss()}
                     }
-                } header:{Text("3　回到「001」")} footer:{
+                } header:{Text("3　回到「极氪车主手记」")} footer:{
                     Text("每条指令只保留一项官方车控动作。如果没有对应动作，请勿关联。不要用同名的其他指令。")
                 }
             }.navigationTitle("配置快捷指令").navigationBarTitleDisplayMode(.inline)

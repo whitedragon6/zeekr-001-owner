@@ -96,7 +96,7 @@
         <p class="mini muted">工具记录保存在这台设备上。账单也会显示在 App 的账本中。</p>
       </section>
       <section class="card stack"><h3>备份范围</h3>
-        <p class="mini muted">包括账单、工具设置、实测区间和最近一条手动或截图读数。早期车况读数、月报、导入的行程和照片不在此备份中。</p>
+        <p class="mini muted">包括账单、工具设置、实测区间和最近一条手动或截图读数。车型与电池容量、早期车况读数、月报、导入的行程和照片不在此备份中。</p>
       </section>
       <section class="card stack">
         <h2>备份与恢复</h2>
@@ -119,7 +119,7 @@
   async function backup(share) {
     if (locked) return window.toast('暂时无法读取原记录，已停止导出，避免保存空备份。');
     const data=clean({routine:null,places:[],...window.db},false);
-    const file=new File([JSON.stringify({format:'xingzhi001-v1',data})],'001-'+window.day()+'.json',{type:'application/json'});
+    const file=new File([JSON.stringify({format:'xingzhi001-v1',data})],'极氪车主手记-'+window.day()+'.json',{type:'application/json'});
     check(file.size<=limit);
     if(window.webkit?.messageHandlers?.shareFile){
       window.webkit.messageHandlers.shareFile.postMessage({name:file.name,text:await file.text()});return
