@@ -1,0 +1,235 @@
+import SwiftUI
+import UIKit
+
+enum DrivePanel { case compact, leading, trailing }
+enum HistorySection: String, CaseIterable {case energy="能耗", rides="行驶", usage="规律", rest="停放"}
+enum Deck: String, CaseIterable {
+    case home = "座驾", history = "历史", route = "出行", cost = "账本", more = "更多"
+    var symbol:String {
+        switch self {
+        case .home: "car.fill"
+        case .history: "chart.xyaxis.line"
+        case .route: "location.fill"
+        case .cost: "wallet.bifold.fill"
+        case .more: "square.grid.2x2.fill"
+        }
+    }
+}
+private struct JournalFile: Codable {
+    var readings = [CarReading]()
+    var ignored = Set<String>()
+    var energyMonths: [EnergyMonth]?
+    var importedTrips: [ReportRecord]?
+    var arrivals: ArrivalArchive?
+}
+
+@MainActor final class DriveStore: ObservableObject {
+    @Published var tab: Deck = .home
+    @Published var picked: Date?
+    @Published var section: HistorySection = .energy
+    @Published private(set) var arrivalLog=ArrivalArchive()
+    func saveArrival(_ log: ArrivalArchive) {
+        let old=record.arrivals
+        record.arrivals=log
+        do {try persist();arrivalLog=log}
+        catch {record.arrivals=old;bookError="复盘记录未保存。"}
+    }
+    @Published var consumption = EnergyModel(months:[])
+    @Published private(set) var scenes=DrivingScenes(months:[])
+    @Published private(set) var importedTrips = [ReportRecord]()
+    @Published var toolPage: String?
+    var toolTab: Deck = .more
+    weak var toolsView: UIView?
+    var closeTool: () -> Void = {}
+    @Published var lastError: String?
+    @Published private(set) var isDemo = !UserDefaults.standard.bool(forKey:"ownerMode")
+    @Published var journey = Journey([])
+    @Published var bills = [LedgerItem]()
+    @Published var photo: UIImage?
+    @Published var bookError: String?
+    @Published var pendingShot = false
+    @Published var manualRate: Double?
+    @Published var importedRate: Double?
+    var openTool: (String) -> Void = { _ in }
+    var updateWeb: () -> Void = {}
+    var mutateBill: (LedgerItem?, String?) -> Void = { _,_ in }
+    private var record = JournalFile()
+    private var journalLoaded = false
+    private let directory=URL.applicationSupportDirectory.appending(path:"Owner",directoryHint:.isDirectory)
+    private var cache: URL { directory.appending(path:"journal.json") }
+    private var portrait: URL { directory.appending(path:"portrait.jpg") }
+    var latest: CarReading? { journey.points.last }
+    var localReading: CarReading? { isDemo ? nil : latest }
+    var rate:Double? {
+        if let rate=journey.suggestedRate {return rate}
+        if let manualRate {return manualRate}
+        if let importedRate {return importedRate}
+        if consumption.drivingTests>=3, let dynamic=consumption.driving, (5...150).contains(dynamic) {return 95/dynamic}
+        if let ec=consumption.overall,(5...150).contains(ec) { return 95/ec }
+        return nil
+    }
+    var basis:String {
+        if isDemo {return "模拟行驶区间 · 仅供演示"}
+        if journey.eligibleCount==1 {return "仅 1 段实测 · 仅供参考"}
+        if journey.eligibleCount>0 {return "个人实测 · \(journey.eligibleCount) 段"}
+        if manualRate != nil {return "本机手动校准"}
+        if importedRate != nil {return "本机行程统计"}
+        if consumption.drivingTests>=3, (5...150).contains(consumption.driving ?? 0) {return "历史月报 · 行驶电耗"}
+        return rate == nil ? "等待有效行程" : (consumption.months.count==1 ? "单份月报 · 初估":"历史月报 · 综合电耗")
+    }
+    func monthlyDistance(at now:Date) -> MonthDistance {
+        MonthDistance(points:journey.points,months:consumption.months,now:now)
+    }
+    var stale:Bool {
+        guard let r=latest else {return true}
+        let now=Date()
+        return !(r.at<=r.checked && r.checked<=now && now.timeIntervalSince(r.at)<=900)
+    }
+    var currentNote:String {
+        if isDemo {return "演示数据"}
+        guard let last=latest else {return "录入车况"}
+        return last.at.formatted(.dateTime.month().day().hour().minute())+" · 本机"
+    }
+    func estimate(reserve:Double)->Int? {
+        guard let soc=latest?.soc, let rate else {return nil}
+        return Int(floor(max(0,soc-reserve)*rate))
+    }
+
+    init() {
+        if isDemo {
+            let now=Date()
+            record.readings=(0..<34).map { i -> CarReading in
+                let stamp=now.addingTimeInterval(Double((i-33)*300))
+                let n=Double(i)
+                return CarReading(at:stamp,checked:stamp,soc:93-(n/2).rounded(),range:465-2.5*n,odometer:8000+n*2.1)
+            }
+            record.energyMonths=(1...8).map(Self.sampleMonth)
+            let fmt=DateFormatter()
+            fmt.locale=Locale(identifier:"en_US_POSIX")
+            fmt.dateFormat="yyyy-MM-dd"
+            bills=[LedgerItem(id:"sample-power",date:fmt.string(from:now),kind:"家充",amount:26,estimated:false,energy:40),
+                   LedgerItem(id:"sample-park",date:fmt.string(from:now),kind:"停车",amount:12,estimated:false,energy:nil)]
+            updateModel()
+            return
+        }
+        do { try prepareJournal() }
+        catch { lastError="暂时无法读取本机缓存，请解锁后再试。" }
+    }
+    private func prepareJournal() throws {
+        guard UIApplication.shared.isProtectedDataAvailable else {throw VehicleLinkError.storage}
+        guard !journalLoaded else {return}
+        var folder=directory
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        var attributes=URLResourceValues()
+        attributes.isExcludedFromBackup=true
+        try folder.setResourceValues(attributes)
+        do {
+            record=try JSONDecoder().decode(JournalFile.self,from:Data(contentsOf:cache))
+        } catch CocoaError.fileReadNoSuchFile {
+            record=JournalFile()
+        }
+        photo=UIImage(contentsOfFile:portrait.path)
+        updateModel()
+        journalLoaded=true
+    }
+    private func updateModel() {
+        journey=Journey(record.readings, excluding:record.ignored)
+        importedTrips=record.importedTrips ?? []
+
+        var review=record.arrivals ?? ArrivalArchive()
+        review.update(journey)
+        arrivalLog=review
+        record.arrivals=review
+        let next=EnergyModel(months:record.energyMonths ?? [])
+        if next.months != consumption.months {
+            consumption=next
+            scenes=DrivingScenes(months:next.months)
+        }
+    }
+    private func persist() throws {
+        if isDemo {return}
+        guard journalLoaded, UIApplication.shared.isProtectedDataAvailable else {throw VehicleLinkError.storage}
+        try JSONEncoder().encode(record).write(to:cache, options:[.atomic,.completeFileProtection])
+    }
+    var savedReports:[ReportRecord] {
+        (record.energyMonths ?? []).map(ReportRecord.init) + importedTrips
+    }
+    func saveReports(_ batch:[ReportRecord], removing:Bool=false) throws {
+        guard journalLoaded, !isDemo else {throw ReportRecord.Issue.storage}
+        let rows=try ReportRecord.merged(existing:savedReports,batch:batch,removing:removing)
+        let previous=record
+        record.energyMonths=rows.compactMap(\.month)
+        record.importedTrips=rows.filter(\.trip)
+        do {try persist()} catch {record=previous; throw ReportRecord.Issue.storage}
+        updateModel()
+        updateWeb()
+    }
+    func changePhoto(_ data:Data?) throws {
+        guard !isDemo, journalLoaded else {throw VehicleLinkError.storage}
+        if let data {
+            guard let picture=UIImage(data:data),let rendered=picture.jpegData(compressionQuality:0.89) else {throw VehicleLinkError.invalid}
+            try rendered.write(to:portrait,options:[.atomic,.completeFileProtection])
+            photo=picture
+        } else {
+            if FileManager.default.fileExists(atPath:portrait.path){try FileManager.default.removeItem(at:portrait)}
+            photo=nil
+        }
+    }
+    func toggle(_ id:String) {
+        if record.ignored.contains(id){record.ignored.remove(id)}else{record.ignored.insert(id)}
+        updateModel()
+        do {try persist()} catch {lastError="未能保存区间选择。"}
+    }
+
+    func startPersonal() {
+        guard isDemo else {return}
+        do {try prepareJournal()}
+        catch {lastError="无法读取本机记录，请解锁后重试。";return}
+        bills=[]; picked=nil; lastError=nil; section = .energy; tab = .home
+        for key in ["trip.km","trip.round","trip.reserve","energy.km","energy.days",
+                    "ledger.estimate-price","ledger.month","ledger.filter"] {
+            UserDefaults.standard.removeObject(forKey:key)
+        }
+        UserDefaults.standard.set(true,forKey:"ownerMode")
+        isDemo=false
+    }
+
+    func recordLocal(_ reading:CarReading) {
+        guard !isDemo, reading.at <= Date(), (0...100).contains(reading.soc),
+              (0...9999).contains(reading.range ?? 0), (0...9_999_999).contains(reading.odometer ?? 0) else {return}
+        let old=record
+        record.readings.removeAll {$0.at == reading.at}
+        record.readings.append(reading)
+        saveLocal(old)
+    }
+
+    func clearLocalReadings() {
+        guard !isDemo else {return}
+        let old=record
+        record.readings=[]; record.ignored=[]; record.arrivals=nil
+        saveLocal(old)
+        picked=nil
+    }
+
+    private func saveLocal(_ old:JournalFile) {
+        do {try persist()}
+        catch {record=old; bookError="未能保存本机读数，请解锁后重试。";return}
+        updateModel()
+    }
+
+    private static func sampleMonth(_ n:Int)->EnergyMonth {
+        let travel=[[11,17,24,21,16,64,52],[21,13,31,13,33,71,16],[8,26,44,9,16,21,126],[12,13,27,6,27,78,11]]
+        let date=String(format:"2026-%02d",n)
+        let days=[31,28,31,30,31,30,31,31][n-1]
+        let daily=(1...days).map{ i->ReportDay in
+            let km=Double(travel[(i/7+n)%4][i%7]+(i*11+n*3)%12)
+            let eff=[0.232,0.214,0.207,0.165,0.187,0.199,0.226,0.189][n-1]
+            let energy=(km*eff*10).rounded()/10.0
+            return ReportDay(day:i,km:km,minutes:(km*1.9).rounded(),moving:energy,stationary:Double(3+(i*17+n*7)%14)/10)
+        }
+        let km=daily.compactMap{$0.km}.reduce(0,+),drive=daily.compactMap{$0.moving}.reduce(0,+)
+        let e=drive+daily.compactMap{$0.stationary}.reduce(0,+)
+        let details=MonthDetail(trips:64+n*2,hours:(km*1.9/6).rounded()/10,farthest:85,longest:2.1,moving:drive,charges:5,daily:daily)
+        return EnergyMonth(month:date,distance:km,energy:e,dynamic:(drive*1000/km).rounded()/10,partial:false,detail:details)
+    }
+}

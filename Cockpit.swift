@@ -1,0 +1,482 @@
+import SwiftUI
+import PhotosUI
+import Charts
+
+private let base = Color(uiColor:.systemGroupedBackground)
+private let surface = Color(uiColor:.secondarySystemGroupedBackground)
+private let dim = Color.secondary
+private let energy = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red:0.43,green:0.93,blue:0.77,alpha:1) : UIColor(red:0.0,green:0.46,blue:0.33,alpha:1) })
+private extension View {
+    @ViewBuilder func liquid() -> some View {
+        if #available(iOS 26,*) {
+            self.glassEffect(.regular.interactive(), in: Capsule())
+        } else { self.background(.regularMaterial,in: Capsule()) }
+    }
+    func numberStyle(_ size:CGFloat,_ weight:Font.Weight = .medium) -> some View {
+        font(.system(size:size,weight:weight,design:.rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.64)
+    }
+    func slab() -> some View {
+        padding(18).frame(maxWidth:.infinity,alignment:.leading)
+            .background(surface,in:RoundedRectangle(cornerRadius:24,style:.continuous))
+            .shadow(color:.black.opacity(0.032),radius:15,y:5)
+    }
+}
+private struct EmbeddedTool:UIViewRepresentable {
+    let browser:UIView
+    func makeUIView(context:Context)->UIView {browser}
+    func updateUIView(_ uiView:UIView,context:Context){}
+}
+private enum Overlay: String,Identifiable {case link,appearance,model;var id:String{rawValue}}
+
+struct Cockpit: View {
+    @ObservedObject var store: DriveStore
+    @AppStorage("trip.km") private var km=0.0
+    @AppStorage("trip.round") private var round=false
+    @AppStorage("trip.reserve") private var reserve=15.0
+    @StateObject private var relay=ControlRelay()
+    @State private var showControls=false
+    @AppStorage("garage.background") private var backdrop="bund"
+    @AppStorage("garage.framing") private var framing=0
+    @State private var showTelemetry=false
+    @State private var showReports=false
+    @State private var showScenes=false
+    @State private var sceneKM=0.0
+    @State private var energyMonth=""
+    @State private var lookback=7
+    @AppStorage("energy.km") private var forecastKM=100.0
+    @AppStorage("energy.days") private var forecastDays=1
+    @State private var overlay:Overlay?
+    @State private var selection:PhotosPickerItem?
+    @State private var imageError:String?
+    @Environment(\.colorScheme) private var scheme
+    private var car:CarReading? {store.latest}
+    private var distance:Int? {store.estimate(reserve:reserve)}
+    private var light:Bool { scheme == .light }
+    private var ink:Color {light ? Color(red:0.052,green:0.122,blue:0.208):.white}
+    private var blue:Color {light ? Color(red:0,green:0.36,blue:0.78):Color(red:0.43,green:0.79,blue:1)}
+    private var sky:Color {light ? Color(red:0.74,green:0.855,blue:0.98) : Color(red:0.068,green:0.128,blue:0.242)}
+    private func jump(_ page:Deck) {
+        if store.toolPage != nil {store.closeTool()}
+        store.tab=page
+    }
+    private func tool(_ name:String) {
+        if store.isDemo {overlay = .link} else {store.openTool(name)}
+    }
+    private func reports() {
+        if store.isDemo {overlay = .link} else {showReports=true}
+    }
+    private func readings() {
+        if store.isDemo {showTelemetry=true} else {tool("reading")}
+    }
+    var body:some View {
+        TabView(selection:$store.tab) {
+            ForEach(Deck.allCases,id:\.self){page in
+                Group {
+                    if store.toolPage != nil, store.toolTab == page,let browser=store.toolsView {
+                        VStack(alignment:.leading,spacing:0){
+                            Button(action:store.closeTool){Label("返回"+page.rawValue,systemImage:"chevron.backward").font(.subheadline.weight(.medium)).padding(.horizontal,14).frame(height:36).liquid()}.padding(.leading,14).frame(height:46)
+                            EmbeddedTool(browser:browser)
+                        }.background(base.ignoresSafeArea())
+                    }else{
+                        content(page)
+                    }
+                }
+                .tabItem {Label(page.rawValue,systemImage:page.symbol)}
+                .tag(page)
+            }
+        }
+        .tint(blue)
+        .onChange(of:store.tab){_,new in
+            if store.toolPage != nil && store.toolTab != new{store.closeTool()}
+        }
+        .fullScreenCover(isPresented:$showTelemetry){VehicleCenter()}
+        .fullScreenCover(isPresented:$showReports){ReportImport(store:store)}
+        .fullScreenCover(isPresented:$showScenes) {
+            SceneView(store:store, distance:sceneKM) { value in
+                forecastKM=value;forecastDays=1;store.section = .energy
+                jump(.history)
+            }
+        }
+        .fullScreenCover(isPresented:$showControls){ControlPanel(relay:relay,store:store)}
+        .sheet(item:$overlay){item in detail(item)}
+        .alert("未能保存",isPresented:Binding(get:{store.bookError != nil},set:{if !$0{store.bookError=nil}})) {Button("知道了",role:.cancel){}} message:{Text(store.bookError ?? "")}
+    }
+    private func content(_ page:Deck)->some View {
+        GeometryReader { geo in
+            let w=geo.size.width, h=geo.size.height
+            let columns = w>=610 || (w>=550 && h<410)
+            let left=(w*0.49).rounded()
+            ZStack{
+                base.ignoresSafeArea()
+                if page == .home{
+                    LinearGradient(colors:[sky,base],startPoint:.top,endPoint:.bottom)
+                        .ignoresSafeArea()
+                    garage(width:w,height:h,wide:columns)
+                } else if columns {
+                    HStack(spacing:0){
+                        pane(page,.leading,width:left,height:h)
+                        pane(page,.trailing,width:w-left,height:h)
+                    }
+                }else{pane(page,.compact,width:w,height:h)}
+            }
+        }
+    }
+    private func pane(_ page:Deck,_ side:DrivePanel,width:CGFloat,height:CGFloat)->some View {
+        let inset:CGFloat=width<360 ? 13:18
+        let short=height<410
+        return ScrollView {
+            VStack(alignment:.leading,spacing:19){
+                if side != .trailing {
+                    if store.isDemo {
+                        Button {overlay = .link} label:{
+                            HStack {
+                                Label("演示数据",systemImage:"play.circle")
+                                Spacer()
+                                Text("使用我的数据").fontWeight(.medium)
+                                Image(systemName:"chevron.right")
+                            }.font(.subheadline).padding(.horizontal,16).frame(height:44).liquid()
+                        }.padding(.horizontal,inset).padding(.top,8)
+                    }
+                    HStack {
+                        Text(page.rawValue).font(.system(size:short ? 25:32,weight:.bold)).tracking(-0.8)
+                        Spacer()
+                        if page == .history || page == .route {
+                            Button {
+                                sceneKM=page == .route ? km*(round ? 2:1) : forecastKM
+                                showScenes=true
+                            } label: {
+                                Label("场景",systemImage:"cloud.sun").font(.subheadline.weight(.medium))
+                                    .padding(.horizontal,12).frame(height:42).liquid()
+                            }.accessibilityIdentifier("scenes.open")
+                        }
+                        if page == .history {
+                            Button {reports()} label: {
+                                Label("导入",systemImage:"square.and.arrow.down").font(.subheadline.weight(.medium))
+                                    .padding(.horizontal,14).frame(height:42).liquid()
+                            }.accessibilityIdentifier("history.import")
+                        }
+                    }.padding(.horizontal,inset+2).padding(.top,short ? 5:16)
+                }
+                VStack(alignment:.leading,spacing:16) {
+                    switch page {
+                    case .home: EmptyView()
+                    case .history:
+                        if side != .trailing {
+                            Picker("历史分类",selection:$store.section){
+                                ForEach(HistorySection.allCases,id:\.self) {kind in Text(kind.rawValue).tag(kind)}
+                            }.pickerStyle(.segmented)
+                        }
+                        if store.section == .energy {
+                            EnergyPane(model:store.consumption,scenes:store.scenes,panel:side,month:$energyMonth,km:$forecastKM,days:$forecastDays)
+                            if side != .trailing,let rate=store.journey.suggestedRate,rate>0 {
+                                VStack(alignment:.leading,spacing:9){
+                                    Label("近期行驶对照",systemImage:"gauge.with.dots.needle.33percent").font(.headline)
+                                    Text(String(format:"%.1f kWh/100 km",95/rate)).numberStyle(24,.semibold)
+                                    Text(String(format:"%d 段 · %.1f km。按 95 kWh 标称容量与电量降幅换算，不计入月报。",store.journey.eligibleCount,store.journey.eligibleKM)).font(.caption).foregroundStyle(.secondary)
+                                    Button("核对行驶区间"){store.section = .rides}
+                                }.slab()
+                            }
+                        } else if store.section == .usage {
+                            UsageInsights(journey:store.journey,panel:side,days:$lookback,setup:{ value in
+                                km=value;round=false;jump(.route)
+                            })
+                        } else if store.section == .rest {
+                            RestInsights(journey:store.journey,panel:side)
+                        } else {
+                            if side != .trailing, !store.importedTrips.isEmpty {
+                                Button {reports()} label:{
+                                    Label("导入的行程 · \(store.importedTrips.count) 次",systemImage:"list.bullet.rectangle")
+                                }.slab()
+                            }
+                            HistoryPane(journey:store.journey,picked:$store.picked,panel:side,toggle:store.toggle)
+                        }
+                    case .route:
+                        RoutePane(panel:side,soc:car?.soc,rate:store.rate,basis:store.basis,km:$km,round:$round,reserve:$reserve,stale:store.stale,sourceTime:store.currentNote,demo:store.isDemo,openStations:{tool("stations")})
+                        if side != .leading {
+                            if !store.isDemo {
+                                Label("按手动记录和导入的历史估算，出发前请核对最新电量。",systemImage:"info.circle").font(.footnote).foregroundStyle(.secondary).slab()
+                            } else {
+                                ArrivalReview(journey:store.journey,km:km,round:round,reserve:reserve,rate:store.rate,
+                                              archive:Binding(get:{store.arrivalLog},set:{store.saveArrival($0)}))
+                            }
+                        }
+                    case .cost:
+                        CostPane(panel:side,bills:store.bills,add:{if store.isDemo {store.bills.append($0)} else {store.mutateBill($0,nil)}},remove:{id in if store.isDemo {store.bills.removeAll{$0.id==id}} else {store.mutateBill(nil,id)}},openDetails:{tool("cost")},desk:short,reports:store.consumption.months)
+                    case .more:more(side)
+                    }
+                }.padding(.horizontal,inset)
+                    .padding(.top,side == .trailing ? (short ? 8:20):0)
+            }
+            .padding(.bottom,26)
+            .frame(maxWidth:.infinity,alignment:.leading)
+        }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        .frame(width:max(1,width),height:max(1,height))
+    }
+    private func garage(width:CGFloat,height:CGFloat,wide:Bool)->some View {
+        let inset:CGFloat=wide ? 20:15
+        return ScrollView {
+            VStack(spacing:0) {
+                GarageHero(store:store,background:$backdrop,width:width,height:height,
+                    appearance:{overlay = .appearance},sync:{overlay = .link},inspect:readings)
+                VStack(spacing:wide ? 11:14) {
+                    if !store.isDemo && (car == nil || store.rate == nil) {
+                        VStack(spacing:1){
+                            if car == nil {action("battery.75percent","更新车况","填入当前电量，或从极氪截图中识别"){tool("reading")}}
+                            if store.rate == nil {action("chart.bar","导入行程月报","用自己的电耗估算可用续航"){reports()}}
+                        }.slab()
+                    }
+                    HomeControls(relay:relay,store:store){showControls=true}
+                    instruments(wide:wide)
+                    quickLinks(compact:width<530)
+                    if store.pendingShot {action("doc.viewfinder","核对快捷指令截图","在本机确认读数"){tool("home")}.slab()}
+                    if let error=store.lastError {action("exclamationmark.circle","本机记录",error){overlay = .link}.slab()}
+                    if wide {
+                        HStack(alignment:.top,spacing:14){
+                            trend.frame(maxWidth:.infinity)
+                            homeActions.frame(maxWidth:.infinity)
+                        }
+                    } else {
+                        homeActions
+                        trend
+                    }
+                }.padding(.horizontal,inset).padding(.bottom,24)
+            }.frame(width:width)
+        }.scrollIndicators(.hidden)
+        .scrollClipDisabled()
+        .frame(width:width,height:height)
+    }
+
+    private func quickLinks(compact:Bool)->some View {
+        func quick(_ icon:String,_ title:String,_ action:@escaping ()->Void)->some View {
+            Button(action:action){
+                let layout=compact ? AnyLayout(VStackLayout(spacing:4)):AnyLayout(HStackLayout(spacing:6))
+                layout {
+                    Image(systemName:icon).font(.system(size:16,weight:.medium))
+                    Text(title).font(compact ? .caption.weight(.medium):.subheadline.weight(.medium))
+                }.lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(ink)
+                    .frame(maxWidth:.infinity,minHeight:compact ? 56:46).liquid()
+            }.buttonStyle(.plain)
+        }
+        return HStack(spacing:compact ? 6:9){
+            quick("car.side",store.isDemo ? "车况":"录入"){readings()}
+            quick("chart.xyaxis.line","能耗"){store.section = .energy;jump(.history)}
+            quick("square.and.arrow.down","导入"){reports()}
+            quick("ev.charger.fill","充电站"){tool("stations")}
+            quick("parkingsign","停车"){tool("parking")}
+        }
+    }
+    private func instruments(wide:Bool)->some View {
+        Button{overlay = .model}label:{
+            let layout = wide ? AnyLayout(HStackLayout(spacing:14)) : AnyLayout(VStackLayout(spacing:13))
+            layout {
+                HStack(alignment:.firstTextBaseline,spacing:0){
+                    metric("预留后估算",distance.map(String.init) ?? "—","km",blue)
+                    metric("到达预留","\(Int(reserve))","%",.primary)
+                    TimelineView(.periodic(from:.now,by:60)) { tick in
+                        let month=store.monthlyDistance(at:tick.date)
+                        metric(month.partial && month.km != nil ? "本月已记录":"本月里程",
+                               month.km.map{$0.formatted(.number.precision(.fractionLength(0...1)))} ?? "—","km",.primary)
+                    }
+                }
+                HStack {
+                    if !wide {Image(systemName:"road.lanes").font(.caption.weight(.semibold))}
+                    Text(store.basis).font(.caption.weight(.medium)).lineLimit(2).minimumScaleFactor(0.8)
+                    if !wide {Spacer()}
+                    Image(systemName:"info.circle").font(.footnote)
+                }.foregroundStyle(.secondary).frame(maxWidth:wide ? 145:.infinity)
+            }.padding(.horizontal,17).padding(.vertical,wide ? 12:14)
+                .background(.regularMaterial,in:RoundedRectangle(cornerRadius:25))
+                .overlay{RoundedRectangle(cornerRadius:25).stroke(.white.opacity(light ? 0.7:0.12),lineWidth:0.7)}
+        }.buttonStyle(.plain)
+    }
+    private func metric(_ title:String,_ value:String,_ unit:String,_ color:Color)->some View{
+        VStack(alignment:.leading,spacing:4) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            HStack(alignment:.firstTextBaseline,spacing:3) {
+                Text(value).numberStyle(22,.semibold).foregroundStyle(color)
+                Text(unit).font(.caption2).foregroundStyle(.secondary)
+            }.lineLimit(1).minimumScaleFactor(0.65)
+        }.frame(maxWidth:.infinity,alignment:.leading)
+    }
+    private var trend:some View {
+        let rows=Array(store.journey.points.suffix(36))
+        var running=0
+        let groups=rows.indices.map { i -> Int in
+            if i>0 && rows[i].at.timeIntervalSince(rows[i-1].at)>600 {running+=1}
+            return running
+        }
+        let low=max(0,(rows.map(\.soc).min() ?? 1)-4)
+        let high=min(100,(rows.map(\.soc).max() ?? 96)+4)
+        return Button{store.section = .rides;jump(.history)} label:{
+            VStack(alignment:.leading,spacing:12){
+                HStack{
+                    Label("电量变化",systemImage:"chart.xyaxis.line").font(.headline)
+                    Spacer()
+                    Text("\(rows.count) 条记录").font(.caption).foregroundStyle(.secondary)
+                    Image(systemName:"chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+                }
+                if rows.count>1,let first=rows.first,let last=rows.last,rows.allSatisfy({$0.soc==first.soc}) {
+                    HStack(alignment:.firstTextBaseline){
+                        Text("\(Int(first.soc))%").numberStyle(31,.semibold).foregroundStyle(blue)
+                        Text("读数稳定").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Text(first.at,style:.time)
+                        Spacer()
+                        Text(last.at,style:.time)
+                    }.font(.caption).foregroundStyle(.secondary)
+                } else if rows.count>1 {
+                    Chart(rows.indices,id:\.self){i in
+                        let point=rows[i]
+                        AreaMark(x:.value("时间",point.at),yStart:.value("下界",low),yEnd:.value("电量",point.soc),series:.value("区间",groups[i]))
+                            .foregroundStyle(LinearGradient(colors:[blue.opacity(0.24),blue.opacity(0)],startPoint:.top,endPoint:.bottom))
+                        LineMark(x:.value("时间",point.at),y:.value("电量",point.soc),series:.value("区间",groups[i]))
+                            .foregroundStyle(blue).lineStyle(StrokeStyle(lineWidth:2.4,lineCap:.round)).symbol(.circle).symbolSize(7)
+                    }.chartYScale(domain:low...high).chartXAxis(.hidden).chartYAxis(.hidden).frame(height:54)
+                    if let first=rows.first,let last=rows.last{
+                        HStack{Text(first.at,style:.time); Text("\(Int(first.soc))%"); Spacer(); Text("\(Int(last.soc))%");Text(last.at,style:.time)}.font(.caption2).foregroundStyle(.secondary)
+                    }
+                }else{
+                    Text("收到下一条记录后显示变化").font(.subheadline).foregroundStyle(.secondary)
+                }
+            }.slab()
+        }.buttonStyle(.plain)
+    }
+    private var homeActions:some View {
+        VStack(spacing:2){
+            action("cloud.sun","场景试算",compact:true){sceneKM=km>0 ? km*(round ? 2:1):30;showScenes=true}
+            Divider()
+            action("calendar","我的用车规律",compact:true){store.section = .usage;jump(.history)}
+            Divider()
+            action("sun.max","出发简报",compact:true){tool("brief")}
+        }.padding(.horizontal,17).padding(.vertical,6).background(surface,in:RoundedRectangle(cornerRadius:24))
+    }
+    private var separator:some View { Divider() }
+    private func action(_ icon:String,_ title:String,_ note:String="",compact:Bool=false,_ act:@escaping ()->Void)->some View {
+        Button(action:act){
+            HStack(spacing:14){
+                Image(systemName:icon).frame(width:24).font(.system(size:19,weight:.medium)).foregroundStyle(blue)
+                VStack(alignment:.leading,spacing:3){
+                    Text(title).font(.body.weight(.medium))
+                    if !note.isEmpty{Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
+                }
+                Spacer()
+                Image(systemName:"chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+            }.padding(.vertical,compact ? 8:12).frame(minHeight:compact ? 44:50).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+    @ViewBuilder private func more(_ side:DrivePanel)->some View {
+        if side != .trailing {
+            VStack(spacing:3){
+                if store.isDemo {
+                    action("car.side","车况演示","胎压、座舱和充电均为模拟数据"){showTelemetry=true}
+                } else {
+                    action("battery.75percent","更新车况","手动填写电量、表显续航和总里程"){tool("reading")}
+                }
+                action("square.and.arrow.down","导入历史","月报、行程与文件"){reports()}
+                action("fan.fill","车辆控制","关联自己创建的快捷指令"){showControls=true}
+                    .accessibilityIdentifier("more.controls")
+                action("internaldrive","数据来源",store.currentNote){overlay = .link}
+                action("photo.on.rectangle","爱车封面","在手机上选取照片"){overlay = .appearance}
+                action("waveform.path.ecg","个人续航",store.basis){overlay = .model}
+                separator
+                action("bolt.circle","充电站对比"){tool("stations")}
+                action("parkingsign.circle","停车计时"){tool("parking")}
+                action("gauge.with.dots.needle.67percent","停车掉电与胎压"){tool("health")}
+            }.padding(.horizontal,16).padding(.vertical,6).background(surface,in:RoundedRectangle(cornerRadius:22))
+        }
+        if side != .leading{
+            Text("工具与数据").font(.headline).padding(.leading,5)
+            VStack(spacing:3){
+                action("clock","通勤与常用地点"){tool("habits")}
+                action("sun.max","出发简报"){tool("brief")}
+                action("point.3.connected.trianglepath.dotted","可达距离"){tool("radius")}
+                action("rectangle.split.2x1","自选双栏"){tool("board")}
+                separator
+                action("doc.viewfinder","截图与手动校正"){tool("home")}
+                action("externaldrive","备份与恢复","本机账本与工具记录"){tool("data")}
+                action("square.grid.2x2","全部工具"){tool("more")}
+            }.padding(.horizontal,16).padding(.vertical,6).background(surface,in:RoundedRectangle(cornerRadius:22))
+        }
+    }
+    private func detail(_ item:Overlay)->some View {
+        NavigationStack {
+            List {
+                if item == .link {
+                    if store.isDemo {
+                        Section {
+                            Label("正在体验 001",systemImage:"car.fill").font(.headline)
+                            Text("车辆、行程和账本都是演示数据。可以切换背景、查看能耗，或在出行页试算往返电量。演示中不会执行车控。")
+                        }
+                        Section {
+                            Button("使用我的数据"){
+                                store.startPersonal()
+                                if !store.isDemo {overlay=nil; energyMonth=""; km=0; round=false; reserve=15; forecastKM=100; forecastDays=1}
+                            }
+                            if let error=store.lastError {Text(error).foregroundStyle(.orange)}
+                        } footer: {Text("退出后不再显示演示记录，保留车库外观。接着在座驾页更新车况，在历史页导入自己的月报。")}
+                    }
+                    Section("本机模式") {
+                        Text("个人自制，未经极氪官方授权或认证。车主版不登录极氪账号，也不自动读取车况。电量和里程以你保存的读数为准。请在停车后操作。")
+                        if !store.isDemo {
+                            if let latest=store.latest {LabeledContent("最近记录",value:stamp(latest.at))}
+                            Button("更新车况"){overlay=nil; tool("reading")}
+                            Button("导入历史"){overlay=nil; reports()}
+                        }
+                    }
+                } else if item == .appearance {
+                    if !(store.photo != nil && (backdrop.isEmpty || backdrop=="photo")) {
+                        Section {
+                            Picker("首页取景",selection:$framing) {
+                                Text("场景推荐").tag(0)
+                                Text("远景").tag(1)
+                                Text("近景").tag(2)
+                            }.pickerStyle(.segmented)
+                        } header:{Text("首页取景")} footer:{
+                            Text("推荐构图随背景调整。远景留出更多风景，近景突出车辆。全屏赏车独立缩放。")
+                        }
+                    }
+                    Section {
+                        GaragePicker(selection:$backdrop,photo:store.photo)
+                    } header:{Text("选择背景")}
+                    if !store.isDemo {
+                        Section {
+                            PhotosPicker(selection:$selection,matching:.images){Label("选取本机照片",systemImage:"photo")}
+                        if store.photo != nil {Button("删除本机封面照片",role:.destructive){do{try store.changePhoto(nil);if backdrop=="photo"{backdrop="auto"}}catch{imageError="未能恢复封面"}}}
+                        if let imageError{Text(imageError)}
+                        } footer:{ Text("仅在本机显示，不会随工具备份导出。") }
+                    }
+                } else {
+                    Section(store.basis){
+                        if let rate=store.rate {
+                            LabeledContent("每下降 1% 可行驶",value:String(format:"%.2f km",rate))
+                            LabeledContent("预留后可用",value:distance.map{"\($0) km"} ?? "—")
+                        }
+                        LabeledContent("合格样本",value:"\(store.journey.eligibleCount) 段")
+                        LabeledContent("样本里程",value:String(format:"%.1f km",store.journey.eligibleKM))
+                    }
+                    Section {
+                        Text("连续行驶至少 20 km、电量下降至少 10 个百分点，按合格区间总里程除以总降幅。采样无法识别所有短暂停车或补电，可在历史中排除异常区间。没有有效样本时，月报按标称 95 kWh 折算。实际续航受天气、路况和用车习惯影响。")
+                        Button("能耗模型"){overlay=nil;store.section = .energy;jump(.history)}
+                        Button("查看行驶历史"){overlay=nil;store.section = .rides;jump(.history)}
+                        if !store.isDemo {Button("手动校准与实测"){overlay=nil;tool("range")}}
+                    }.font(.subheadline)
+                }
+            }
+            .navigationTitle(item == .link ? "数据来源":item == .model ? "个人续航":"爱车封面")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar{ToolbarItem(placement:.confirmationAction){Button("完成"){overlay=nil}}}
+            .onChange(of:selection){_,value in
+                guard let value else{return}
+                Task{
+                    do{guard let bytes=try await value.loadTransferable(type:Data.self),bytes.count<=25*1024*1024 else{throw VehicleLinkError.invalid}
+                        try store.changePhoto(bytes);backdrop="photo";selection=nil;overlay=nil
+                    }catch{imageError="请换一张 25 MB 以内的照片"}
+                }
+            }
+        }.tint(blue)
+    }
+    private func stamp(_ date:Date)->String {date.formatted(.dateTime.month(.defaultDigits).day().hour().minute())}
+}

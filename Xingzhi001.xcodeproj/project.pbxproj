@@ -1,0 +1,335 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A1000000000000000000000D /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000009 /* App.swift */; };
+		A1000000000000000000000E /* Web in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000B /* Web */; };
+		AC0000000000000000000003 /* Garage in Resources */ = {isa = PBXBuildFile; fileRef = AC0000000000000000000002 /* Garage */; };
+		A1000000000000000000000F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000C /* Assets.xcassets */; };
+		C80000000000000000000007 /* ShanghaiDaily.json in Resources */ = {isa = PBXBuildFile; fileRef = C80000000000000000000006 /* ShanghaiDaily.json */; };
+		A10000000000000000000021 /* CaptureIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000020 /* CaptureIntent.swift */; };
+		C20000000000000000000001 /* Cockpit.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000000 /* Cockpit.swift */; };
+		C20000000000000000000003 /* DriveStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000002 /* DriveStore.swift */; };
+		C20000000000000000000005 /* Journey.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000004 /* Journey.swift */; };
+		F50000000000000000000001 /* ControlPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F50000000000000000000000 /* ControlPanel.swift */; };
+		A60000000000000000000001 /* VehicleCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000000 /* VehicleCenter.swift */; };
+		B80000000000000000000005 /* MonthDistance.swift in Sources */ = {isa = PBXBuildFile; fileRef = B80000000000000000000004 /* MonthDistance.swift */; };
+		AC0000000000000000000001 /* GarageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0000000000000000000000 /* GarageView.swift */; };
+		AC0000000000000000000005 /* GarageViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0000000000000000000004 /* GarageViewer.swift */; };
+		C80000000000000000000003 /* SceneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C80000000000000000000002 /* SceneView.swift */; };
+		C80000000000000000000001 /* DrivingScenes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C80000000000000000000000 /* DrivingScenes.swift */; };
+		A70000000000000000000009 /* DayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70000000000000000000008 /* DayView.swift */; };
+		A70000000000000000000005 /* ReportImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70000000000000000000004 /* ReportImport.swift */; };
+		A70000000000000000000003 /* ReportMedia.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70000000000000000000002 /* ReportMedia.swift */; };
+		A70000000000000000000001 /* ReportRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70000000000000000000000 /* ReportRecord.swift */; };
+		E40000000000000000000001 /* UsageInsights.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000000000000000000000 /* UsageInsights.swift */; };
+		E40000000000000000000003 /* RestInsights.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000000000000000000002 /* RestInsights.swift */; };
+		E40000000000000000000005 /* ArrivalReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000000000000000000004 /* ArrivalReview.swift */; };
+		D30000000000000000000001 /* EnergyModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000000 /* EnergyModel.swift */; };
+		D30000000000000000000003 /* EnergyPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000002 /* EnergyPane.swift */; };
+		C20000000000000000000007 /* CostPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000006 /* CostPane.swift */; };
+		C20000000000000000000009 /* HistoryPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000008 /* HistoryPane.swift */; };
+		C20000000000000000000011 /* RoutePane.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000010 /* RoutePane.swift */; };
+		C20000000000000000000013 /* Readings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000012 /* Readings.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A10000000000000000000008 /* Xingzhi001.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Xingzhi001.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000009 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		A1000000000000000000000A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A1000000000000000000000B /* Web */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Web; sourceTree = "<group>"; };
+		AC0000000000000000000002 /* Garage */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Garage; sourceTree = "<group>"; };
+		A1000000000000000000000C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C80000000000000000000006 /* ShanghaiDaily.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ShanghaiDaily.json; sourceTree = "<group>"; };
+		A10000000000000000000020 /* CaptureIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureIntent.swift; sourceTree = "<group>"; };
+		C20000000000000000000000 /* Cockpit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cockpit.swift; sourceTree = "<group>"; };
+		C20000000000000000000002 /* DriveStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveStore.swift; sourceTree = "<group>"; };
+		C20000000000000000000004 /* Journey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Journey.swift; sourceTree = "<group>"; };
+		F50000000000000000000000 /* ControlPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPanel.swift; sourceTree = "<group>"; };
+		A60000000000000000000000 /* VehicleCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleCenter.swift; sourceTree = "<group>"; };
+		B80000000000000000000004 /* MonthDistance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonthDistance.swift; sourceTree = "<group>"; };
+		AC0000000000000000000000 /* GarageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GarageView.swift; sourceTree = "<group>"; };
+		AC0000000000000000000004 /* GarageViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GarageViewer.swift; sourceTree = "<group>"; };
+		C80000000000000000000002 /* SceneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneView.swift; sourceTree = "<group>"; };
+		C80000000000000000000000 /* DrivingScenes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrivingScenes.swift; sourceTree = "<group>"; };
+		A70000000000000000000008 /* DayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayView.swift; sourceTree = "<group>"; };
+		A70000000000000000000004 /* ReportImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportImport.swift; sourceTree = "<group>"; };
+		A70000000000000000000002 /* ReportMedia.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportMedia.swift; sourceTree = "<group>"; };
+		A70000000000000000000000 /* ReportRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportRecord.swift; sourceTree = "<group>"; };
+		E40000000000000000000000 /* UsageInsights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageInsights.swift; sourceTree = "<group>"; };
+		E40000000000000000000002 /* RestInsights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestInsights.swift; sourceTree = "<group>"; };
+		E40000000000000000000004 /* ArrivalReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArrivalReview.swift; sourceTree = "<group>"; };
+		D30000000000000000000000 /* EnergyModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnergyModel.swift; sourceTree = "<group>"; };
+		D30000000000000000000002 /* EnergyPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnergyPane.swift; sourceTree = "<group>"; };
+		C20000000000000000000006 /* CostPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CostPane.swift; sourceTree = "<group>"; };
+		C20000000000000000000008 /* HistoryPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryPane.swift; sourceTree = "<group>"; };
+		C20000000000000000000010 /* RoutePane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutePane.swift; sourceTree = "<group>"; };
+		C20000000000000000000012 /* Readings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Readings.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A10000000000000000000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A10000000000000000000003 = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000009 /* App.swift */,
+				A10000000000000000000020 /* CaptureIntent.swift */,
+				C20000000000000000000000 /* Cockpit.swift */,
+				C20000000000000000000002 /* DriveStore.swift */,
+				C20000000000000000000004 /* Journey.swift */,
+				F50000000000000000000000 /* ControlPanel.swift */,
+				A60000000000000000000000 /* VehicleCenter.swift */,
+				B80000000000000000000004 /* MonthDistance.swift */,
+				AC0000000000000000000000 /* GarageView.swift */,
+				AC0000000000000000000004 /* GarageViewer.swift */,
+				C80000000000000000000002 /* SceneView.swift */,
+				C80000000000000000000000 /* DrivingScenes.swift */,
+				A70000000000000000000008 /* DayView.swift */,
+				A70000000000000000000004 /* ReportImport.swift */,
+				A70000000000000000000002 /* ReportMedia.swift */,
+				A70000000000000000000000 /* ReportRecord.swift */,
+				E40000000000000000000000 /* UsageInsights.swift */,
+				E40000000000000000000002 /* RestInsights.swift */,
+				E40000000000000000000004 /* ArrivalReview.swift */,
+				D30000000000000000000000 /* EnergyModel.swift */,
+				D30000000000000000000002 /* EnergyPane.swift */,
+				C20000000000000000000006 /* CostPane.swift */,
+				C20000000000000000000008 /* HistoryPane.swift */,
+				C20000000000000000000010 /* RoutePane.swift */,
+				C20000000000000000000012 /* Readings.swift */,
+				A1000000000000000000000A /* Info.plist */,
+				A1000000000000000000000B /* Web */,
+				AC0000000000000000000002 /* Garage */,
+				A1000000000000000000000C /* Assets.xcassets */,
+				C80000000000000000000006 /* ShanghaiDaily.json */,
+				A10000000000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A10000000000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000008 /* Xingzhi001.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A10000000000000000000002 /* Xingzhi001 */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000011 /* Build configuration list for PBXNativeTarget "Xingzhi001" */;
+			buildPhases = (
+				A10000000000000000000005 /* Sources */,
+				A10000000000000000000006 /* Frameworks */,
+				A10000000000000000000007 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Xingzhi001;
+			productName = Xingzhi001;
+			productReference = A10000000000000000000008 /* Xingzhi001.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A10000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					A10000000000000000000002 = {
+						CreatedOnToolsVersion = 15.0;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = A10000000000000000000010 /* Build configuration list for PBXProject "Xingzhi001" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"zh-Hans",
+				en,
+				Base,
+			);
+			mainGroup = A10000000000000000000003;
+			productRefGroup = A10000000000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A10000000000000000000002 /* Xingzhi001 */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A10000000000000000000007 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000000000000000000000E /* Web in Resources */,
+				AC0000000000000000000003 /* Garage in Resources */,
+				A1000000000000000000000F /* Assets.xcassets in Resources */,
+				C80000000000000000000007 /* ShanghaiDaily.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A10000000000000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000000000000000000000D /* App.swift in Sources */,
+				A10000000000000000000021 /* CaptureIntent.swift in Sources */,
+				C20000000000000000000001 /* Cockpit.swift in Sources */,
+				C20000000000000000000003 /* DriveStore.swift in Sources */,
+				C20000000000000000000005 /* Journey.swift in Sources */,
+				F50000000000000000000001 /* ControlPanel.swift in Sources */,
+				A60000000000000000000001 /* VehicleCenter.swift in Sources */,
+				B80000000000000000000005 /* MonthDistance.swift in Sources */,
+				AC0000000000000000000001 /* GarageView.swift in Sources */,
+				AC0000000000000000000005 /* GarageViewer.swift in Sources */,
+				C80000000000000000000003 /* SceneView.swift in Sources */,
+				C80000000000000000000001 /* DrivingScenes.swift in Sources */,
+				A70000000000000000000009 /* DayView.swift in Sources */,
+				A70000000000000000000005 /* ReportImport.swift in Sources */,
+				A70000000000000000000003 /* ReportMedia.swift in Sources */,
+				A70000000000000000000001 /* ReportRecord.swift in Sources */,
+				E40000000000000000000001 /* UsageInsights.swift in Sources */,
+				E40000000000000000000003 /* RestInsights.swift in Sources */,
+				E40000000000000000000005 /* ArrivalReview.swift in Sources */,
+				D30000000000000000000001 /* EnergyModel.swift in Sources */,
+				D30000000000000000000003 /* EnergyPane.swift in Sources */,
+				C20000000000000000000007 /* CostPane.swift in Sources */,
+				C20000000000000000000009 /* HistoryPane.swift in Sources */,
+				C20000000000000000000011 /* RoutePane.swift in Sources */,
+				C20000000000000000000013 /* Readings.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A10000000000000000000012 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A10000000000000000000013 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		A10000000000000000000014 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.whitedragon6.owner001;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A10000000000000000000015 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.whitedragon6.owner001;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A10000000000000000000010 /* Build configuration list for PBXProject "Xingzhi001" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000012 /* Debug */,
+				A10000000000000000000013 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000011 /* Build configuration list for PBXNativeTarget "Xingzhi001" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000014 /* Debug */,
+				A10000000000000000000015 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A10000000000000000000001 /* Project object */;
+}

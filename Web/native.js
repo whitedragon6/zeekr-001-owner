@@ -1,0 +1,53 @@
+(() => {
+ 'use strict';
+ const send=window.webkit?.messageHandlers?.legacyState;
+ if(!send)return;
+ let source=null;
+ const savedForecast=window.forecast;
+ window.forecast=(state,scene)=>{
+   const f=savedForecast(state,scene);
+   if(!source?.rate || (!source.measured&&f.rate))return f;
+   return {...f,rate:source.rate,basis:source.basis};
+ };
+ const report=action=>{
+   if(locked)return;
+   const metric=savedForecast(db);
+   const state={bills:db.bills,rate:metric.rate||null,real:metric.count>0};
+   if(['settings','replace','erase'].includes(action))state.reserve=db.reserve;
+   if(action==='erase')state.eraseReadings=true;
+   if(['load','settings','replace','capture'].includes(action)&&db.updatedAt&&numeric(db.soc,100)){
+     state.source={soc:db.soc,range:db.range,odometer:db.odometer,at:db.updatedAt};
+   }
+   send.postMessage(state);
+ };
+ const original=window.commit;
+ window.commit=(msg,action)=>{
+   const ok=original(msg);
+   if(ok)report(action);
+   return ok;
+ };
+ window.iosCaptureSaved=()=>report('capture');
+ window.iosLedgerChange=change=>{
+   if(locked)return false;
+   try{
+     const bills=change.add?[change.add,...db.bills]:db.bills.filter(b=>b.id!==change.remove);
+     const next=sanitizeLocal({...db,bills});
+     localStorage.setItem(key,JSON.stringify(next));
+     window.db=next;report();return true;
+   }catch{return false}
+ };
+ window.iosFeed=value=>{
+   if(!source)report('load');
+   source=value;
+   if(locked||$('sheet').open)return;
+   const newer=value.at&&(!db.updatedAt||db.updatedAt<value.at);
+   if(!newer&&db.reserve===value.reserve)return;
+   const next={...db,reserve:value.reserve};
+   if(newer)Object.assign(next,{soc:value.soc,range:value.range,odometer:value.odometer,reported:null,
+     updatedAt:value.at,plan:db.plan?{...db.plan,plug:'unknown',plugAt:null}:null});
+   try{
+     localStorage.setItem(key,JSON.stringify(sanitizeLocal(next)));
+     window.db=next;
+   }catch{window.toast('未能保存本机车况或预留，请检查本机存储。')}
+ };
+})();
