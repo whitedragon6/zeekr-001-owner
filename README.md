@@ -4,7 +4,7 @@
 
 **车主个人作品，非极氪官方应用，未获极氪授权或认证。** 从 001 开始设计，现可按实际车型和电池容量设置。这里分享的是可自行编译的 iOS 源码，不提供已签名安装包、账号、云端查车或远程车辆接口。
 
-[下载源码 ZIP](https://github.com/whitedragon6/zeekr-001-owner/archive/refs/heads/main.zip) · [怎么安装](#安装) · [导入自己的数据](#导入自己的数据) · [设置快捷指令](#设置快捷指令) · [隐私与使用边界](#隐私与使用边界)
+[下载源码 ZIP](https://github.com/whitedragon6/zeekr-owner-journal/archive/refs/heads/main.zip) · [怎么安装](#安装) · [导入自己的数据](#导入自己的数据) · [设置快捷指令](#设置快捷指令) · [隐私与使用边界](#隐私与使用边界)
 
 <p align="center">
   <img src="docs/garage.png" width="31%" alt="座驾演示，浦江蓝调背景和常用车控">
