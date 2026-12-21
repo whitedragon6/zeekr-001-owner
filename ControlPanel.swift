@@ -246,7 +246,7 @@ private struct ControlPrompt:ViewModifier {
             .alert("演示模式",isPresented:$prompt.demoNotice) {
                 Button("知道了",role:.cancel){}
             } message:{
-                Text("这里只预览车控按钮，不会运行或关联快捷指令。请切换到本机模式后再配置。")
+                Text("这里只预览车控按钮，不会运行或关联快捷指令。请连接自己的 Mac 后再配置。")
             }
             .alert(prompt.selected.map{$0.label+"？"} ?? "确认操作",isPresented:Binding(get:{prompt.selected != nil},set:{if !$0 {prompt.selected=nil}}),presenting:prompt.selected){item in
                 Button("取消",role:.cancel){relay.cancel()}
@@ -506,7 +506,7 @@ struct ControlPanel: View {
                 HStack{Label("管理快捷指令",systemImage:"slider.horizontal.3");Spacer();Image(systemName:"chevron.right")}
                     .font(.headline).frame(minHeight:36)
             }
-            Text(store.isDemo ? "切换到本机模式后，可逐项关联你自己创建的指令。":"默认未关联。请在系统「快捷指令」里核对同名指令、动作和参数，再逐项关联。")
+            Text(store.isDemo ? "连接自己的 Mac 后，可逐项关联你自己创建的指令。":"默认未关联。请在系统「快捷指令」里核对同名指令、动作和参数，再逐项关联。")
                 .font(.footnote).foregroundStyle(.secondary)
         }.controlCard()
     }

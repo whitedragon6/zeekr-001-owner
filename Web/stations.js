@@ -110,8 +110,8 @@
       <div class="row"><button type="button" class="btn plain" data-z-back>‹ 返回补能</button><span class="mini muted">不提供实时空闲信息</span></div>
       <section class="card stack">
         <label>计划充入电量 · kWh<input data-z-kwh inputmode="decimal" placeholder="输入预计充入度数" value="${safe(kwh)}"></label>
-        ${planned?`<button type="button" class="btn alt" data-z-plan>按已保存行程填入 ${planned} kWh</button>
-        <p class="mini muted">根据记录电量与建议出发电量之差，按设置的 ${window.batteryKWh} kWh 折算，未计充电损耗。</p>`:''}
+        <button type="button" class="btn alt" data-z-plan ${planned?'':'hidden'}>${planned?'按已保存行程填入 '+planned+' kWh':''}</button>
+        <p data-z-plan-note class="mini muted" ${planned?'':'hidden'}>根据记录电量与建议出发电量之差，按设置的 ${window.batteryKWh} kWh 折算，未计充电损耗。</p>
         <div class="z-sort">${Object.entries(labels).map(([key,text])=>'<button type="button" aria-pressed="'+(order===key)+'" data-z-order="'+key+'">'+text+'</button>').join('')}</div>
         <label data-z-hour-wrap ${order==='score'?'':'hidden'}>时间价值 · 元/小时<input data-z-hour inputmode="decimal" value="${safe(hourly)}" placeholder="填写你的时间成本"></label>
       </section>
@@ -128,6 +128,16 @@
   function update(root) {
     root.querySelector('[data-z-results]').innerHTML = comparison();
   }
+  window.refreshStationPlan = () => {
+    const root = document.querySelector('[data-z-root]'), planned = planEnergy();
+    const button = root.querySelector('[data-z-plan]');
+    button.hidden = root.querySelector('[data-z-plan-note]').hidden = !planned;
+    button.textContent = planned ? '按已保存行程填入 '+planned+' kWh' : '';
+    if (fromPlan) {
+      root.querySelector('[data-z-kwh]').value = kwh = planned ? String(planned) : '';
+      update(root);
+    }
+  };
   function showSource(form) {
     const h = history(form.elements.alias.value.trim());
     form.querySelector('[data-z-source]').textContent = h?'已匹配 '+h.count+' 笔同名站账单，优先使用 '+n(h.power,2)+' kW。':'仅用别名，勿填真实地址。免费或无需等待请填 0。';

@@ -24,7 +24,7 @@ function more(){
  ${listItem('parking','停车计时','记楼层、算费用、设置计费前提醒','clock')}
  ${listItem('health','停车掉电与胎压','比较哨兵模式和同温胎压','health')}
  ${listItem('data','本机数据','备份、恢复与隐私设置','shield')}</section>
- <details class="card"><summary>我的用车摘要</summary><p style="user-select:all;-webkit-user-select:all">${esc(shortText()||'记录车况后在这里查看摘要。')}</p><p class="mini muted">长按选择复制。仅含用车摘要，不会自动发送。</p></details>
+ <details class="card"><summary>我的用车摘要</summary><p data-reader-output style="user-select:all;-webkit-user-select:all">${esc(shortText()||'记录车况后在这里查看摘要。')}</p><p class="mini muted">长按选择复制。仅含用车摘要，不会自动发送。</p></details>
  ${mapBtn()}<p class="muted mini">高德由你主动打开，仅发送「充电站」搜索词。工具页不读取位置或发送车辆信息。</p>
  <details class="card"><summary>用快捷指令打开出发简报</summary><p>在系统快捷指令中添加「打开 URL」，填写 xingzhi001owner://open/brief 。在「自动化」中可选择连接车载蓝牙时执行。不会自动朗读或控车。</p></details></div>`
 }
@@ -43,7 +43,7 @@ function habits(){
  const rows=[1,2,3,4,5,6,7].map(i=>{const xs=db.samples.filter(s=>((new Date(s.date+'T12:00:00').getDay()||7)===i));return [days[i%7],xs.length,xs.reduce((a,s)=>a+s.km,0)]});
  const top=Math.max(1,...rows.map(r=>r[2]));
  return `<div class="stack">
- <section class="panel stack"><h3>下次通勤</h3>${next?`<h2>${next.time} · ${next.km} km</h2><p>${rate?(need(next.km,rate)>100?'需安排中途充电':'建议出发电量至少 '+need(next.km,rate)+'%'):'先在续航页添加参考电耗'}</p><button data-commute class="btn">用这段通勤规划补能</button>`:'<p>设置常用出行日后，按你的计划向前推算。</p>'}</section>
+ <section data-reader-output class="panel stack"><h3>下次通勤</h3>${next?`<h2>${next.time} · ${next.km} km</h2><p>${rate?(need(next.km,rate)>100?'需安排中途充电':'建议出发电量至少 '+need(next.km,rate)+'%'):'先在续航页添加参考电耗'}</p><button data-commute class="btn">用这段通勤规划补能</button>`:'<p>设置常用出行日后，按你的计划向前推算。</p>'}</section>
  <form id="routine" class="card stack"><h2>每周安排</h2>
  <div style="display:flex;justify-content:space-between">${rows.map(([d],i)=>`<label style="text-align:center">周${d}<br><input type="checkbox" name="weekday" value="${i+1}" ${(r?.days||[1,2,3,4,5]).includes(i+1)?'checked':''}></label>`).join('')}</div>
  <div class="grid"><label>出发时间<input type="time" name="time" required value="${esc(r?.time||'08:30')}"></label>${numField('km','当天总里程 km',r?.km,3000,'含返程')}</div>
@@ -54,10 +54,10 @@ function habits(){
 function radius(){
  const {rate,available,basis}=drive()
  return `<div class="stack">
- <section class="panel stack"><div>按路程估计 · 预留 ${db.reserve}%</div>
+ <section data-reader-output class="panel stack"><div>按路程估计 · 预留 ${db.reserve}%</div>
  <div class="grid"><div><div class="big accent">${available==null?'—':Math.floor(available/2)}</div>往返单边 km</div><div><div class="big">${available==null?'—':Math.floor(available)}</div>单程 km</div></div><small>${esc(basis)}。返程按相同里程和能耗，山区、高速、气温变化时需额外留量。</small></section>
  <section class="card stack"><h2>常去地点</h2>
- ${db.places.length?db.places.map((p,i)=>`<div class="row"><div><b>${esc(p.name)} · ${p.km} km</b><p class="mini muted">${available==null?'尚无估算':p.km*2<=available?'预计可往返':p.km<=available?'预计可到达，返程考虑补电':'单程也需提前规划补电'}</p></div><button class="btn plain danger" data-place="${i}">删除</button></div>`).join(''):'<p class="muted mini">用地图上的行车距离，不要用直线距离。</p>'}
+ ${db.places.length?db.places.map((p,i)=>`<div class="row"><div><b>${esc(p.name)} · ${p.km} km</b><p data-reader-output class="mini muted">${available==null?'尚无估算':p.km*2<=available?'预计可往返':p.km<=available?'预计可到达，返程考虑补电':'单程也需提前规划补电'}</p></div><button class="btn plain danger" data-place="${i}">删除</button></div>`).join(''):'<p class="muted mini">用地图上的行车距离，不要用直线距离。</p>'}
  <form id="places" class="stack"><div class="grid"><label>地点代号<input name="nick" maxlength="12" required placeholder="如 A 地"></label>${numField('km','单程 km',null,5000,'按导航路线')}</div><button class="btn alt">加入对比</button></form></section>
  <button class="btn" data-go="charge">估算到达电量</button>${mapBtn()}</div>`
 }
@@ -80,7 +80,7 @@ function briefText(){
  return lines
 }
 function brief(){
- return `<div class="stack"><section class="panel stack"><h2>${day().replaceAll('-',' / ')}</h2><p class="mini muted">根据本机记录生成 · 不自动查车</p>
+ return `<div class="stack"><section data-reader-output class="panel stack"><h2>${day().replaceAll('-',' / ')}</h2><p class="mini muted">根据本机记录生成 · 不自动查车</p>
  ${briefText().map(x=>`<p>${esc(x)}</p>`).join('')}
  <button data-read class="btn">本机朗读 / 停止</button></section>
  <p class="mini muted">仅选用设备上的中文语音。请在停车时操作。没有本机中文声音时只显示文字。</p>

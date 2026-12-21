@@ -85,7 +85,7 @@ private final class VehicleController: UIViewController, WKNavigationDelegate, W
 
     func deliverCapture() {
         guard !store.isDemo, ready, isIndex(web.url) else { return }
-        let incoming=CaptureInbox.pending()
+        let incoming=store.automatic ? nil : CaptureInbox.pending()
         store.pendingShot=incoming != nil
         reply("iosPending", incoming ?? [:])
     }
@@ -100,13 +100,13 @@ private final class VehicleController: UIViewController, WKNavigationDelegate, W
             if (!document.querySelector('dialog[open]')) {
                 window.iosFeed(snapshot)
                 window.go(dest === 'reading' ? 'home' : dest)
-                if (dest === 'reading') window.openEdit()
+                if (dest === 'reading' && !snapshot.automatic) window.openEdit()
             }
             """, arguments: ["dest": page, "snapshot": snapshot], in: nil, in: .page, completionHandler: nil)
     }
 
     private var snapshot: [String:Any] {
-        var body: [String:Any] = ["capacity":store.capacity, "basis":store.basis, "measured":store.journey.eligibleCount>0,
+        var body: [String:Any] = ["automatic":store.automatic, "capacity":store.capacity, "basis":store.basis, "measured":store.journey.eligibleCount>0,
                                   "reserve":UserDefaults.standard.object(forKey:"trip.reserve") as? Double ?? 15.0]
         // Web already owns the manual reference and samples. Only share independent estimates.
         if store.journey.eligibleCount>0 || (store.manualRate == nil && store.importedRate == nil),
@@ -124,6 +124,7 @@ private final class VehicleController: UIViewController, WKNavigationDelegate, W
 
     private func forwardSnapshot() {
         guard !store.isDemo, ready else { return }
+        if store.automatic && store.pendingShot { store.pendingShot=false }
         reply("iosFeed",snapshot)
     }
 
@@ -189,7 +190,7 @@ private final class VehicleController: UIViewController, WKNavigationDelegate, W
             config.websiteDataStore = .default()
             config.userContentController.add(list)
             config.userContentController.addUserScript(WKUserScript(
-                source: "window.batteryKWh = \(store.capacity);",
+                source: "window.batteryKWh = \(store.capacity); window.automaticVehicle = \(store.automatic);",
                 injectionTime: .atDocumentStart, forMainFrameOnly: true))
             let bridge = Bridge()
             bridge.owner = self
@@ -263,7 +264,7 @@ private final class VehicleController: UIViewController, WKNavigationDelegate, W
                (0...100).contains(value.doubleValue) {
                 UserDefaults.standard.set(value.doubleValue,forKey:"trip.reserve")
             }
-            if body["eraseReadings"] as? Bool == true { store.clearLocalReadings() }
+            if !store.automatic, body["eraseReadings"] as? Bool == true { store.clearLocalReadings() }
             if let bills=body["bills"],let data=try? JSONSerialization.data(withJSONObject:bills),
                let items=try? JSONDecoder().decode([LedgerItem].self,from:data) {store.bills=items}
             if body["real"] as? Bool == true,let rate=body["rate"] as? Double,(0.5...15).contains(rate) {
@@ -278,19 +279,20 @@ private final class VehicleController: UIViewController, WKNavigationDelegate, W
             }
             let fmt=ISO8601DateFormatter()
             fmt.formatOptions=[.withInternetDateTime,.withFractionalSeconds]
-            if let source=body["source"] as? [String:Any], let at=source["at"] as? String,let date=fmt.date(from:at),
+            if !store.automatic, let source=body["source"] as? [String:Any], let at=source["at"] as? String,let date=fmt.date(from:at),
                date<=Date(),let soc=source["soc"] as? Double,(0...100).contains(soc) {
                 let reading=CarReading(at:date,checked:date,soc:soc,range:source["range"] as? Double,odometer:source["odometer"] as? Double)
                 if store.localReading != reading { store.recordLocal(reading) }
             }
             forwardSnapshot()
         case "captureDone":
-            guard let id = body["id"] as? String, UUID(uuidString: id) != nil else { return }
+            guard !store.automatic, let id = body["id"] as? String, UUID(uuidString: id) != nil else { return }
             CaptureInbox.consume(id: id)
             deliverCapture()
         case "pickVehicle":
+            guard !store.automatic else { return }
             ask("从系统相册选一张截图，仅在本机识别文字。", accept: "选择截图") { [weak self] yes in
-                guard let self else { return }
+                guard let self, !self.store.automatic else { return }
                 guard yes else { reply("iosVehicleText", ""); return }
                 var config = PHPickerConfiguration()
                 config.filter = .images
@@ -325,10 +327,14 @@ private final class VehicleController: UIViewController, WKNavigationDelegate, W
 
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         picker.dismiss(animated: true)
+        guard !store.automatic else { return }
         guard let provider = results.first?.itemProvider else { reply("iosVehicleText", ""); return }
         provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { [weak self] url, _ in
             let text = autoreleasepool { url.flatMap { try? Self.recognize($0) } ?? "" }
-            DispatchQueue.main.async { self?.reply("iosVehicleText", text) }
+            DispatchQueue.main.async {
+                guard let self, !self.store.automatic else { return }
+                self.reply("iosVehicleText", text)
+            }
         }
     }
 
@@ -378,6 +384,13 @@ private final class VehicleController: UIViewController, WKNavigationDelegate, W
               !text.isEmpty, text.utf8.count <= 8 * 1024 * 1024,
               let suffix = ["json", "ics"].first(where: { name.hasSuffix("." + $0) }) else {
             reply("iosShareResult", false); return
+        }
+        if store.automatic && suffix == "json" {
+            guard let backup = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String:Any],
+                  let data = backup["data"] as? [String:Any],
+                  ["soc", "range", "odometer", "updatedAt", "reported"].allSatisfy({ data[$0] is NSNull }) else {
+                reply("iosShareResult", false); return
+            }
         }
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)

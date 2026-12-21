@@ -16,3 +16,9 @@ build/
 *.json
 !ShanghaiDaily.json
 !Assets.xcassets/**/Contents.json
+Collector/.venv/
+Collector/.vendor/
+__pycache__/
+*.pyc
+owner-feed.json
+running.lock

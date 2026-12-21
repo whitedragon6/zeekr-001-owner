@@ -19,7 +19,7 @@
   function stamp(s) {
     const saved=typeof s.updatedAt==='string' && Number.isFinite(Date.parse(s.updatedAt)) ?
       new Date(s.updatedAt).toLocaleString('zh-CN',{year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}) : '';
-    const source=typeof s.reported==='string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s.reported) ? '上报 '+s.reported+' · 记录' : '手动记录';
+    const source=window.automaticVehicle?'车辆上报':typeof s.reported==='string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s.reported) ? '上报 '+s.reported+' · 记录' : '手动记录';
     return note((saved?source+' '+esc(saved):'未记录电量时间')+' · 非实时');
   }
   function car(s) {
@@ -31,7 +31,7 @@
       ${line('表显续航',ok(s.range,3000)?fmt(s.range)+' km':'—')}
       ${line('扣除预留后估算',ok(remaining)?remaining+' km':'—')}
       ${line('车辆总里程',ok(s.odometer)?fmt(s.odometer)+' km':'—')}
-      <button type="button" class="btn" data-update>${recorded?'更新车况':'记录车况'}</button>
+      ${window.automaticVehicle?'':'<button type="button" class="btn" data-update>'+(recorded?'更新车况':'记录车况')+'</button>'}
     </section>`;
   }
   function ranges(s) {
@@ -140,6 +140,8 @@
     if (!root) return;
     const carPanel=root.querySelector('[data-b-id="home"] section');
     if (carPanel) carPanel.outerHTML=car(db());
+    const rangePanel=root.querySelector('[data-b-id="range"] section');
+    if (rangePanel) rangePanel.outerHTML=ranges(db());
     const distance=root.querySelector('[data-b-km]');
     if (distance) distance.dispatchEvent(new Event('input',{bubbles:true}));
   };

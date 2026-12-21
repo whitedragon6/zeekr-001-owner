@@ -16,6 +16,7 @@ enum Deck: String, CaseIterable {
     }
 }
 private struct JournalFile: Codable {
+    var synced: SyncedVehicle?
     var readings = [CarReading]()
     var ignored = Set<String>()
     var energyMonths: [EnergyMonth]?
@@ -41,6 +42,122 @@ struct VehicleSpec: Equatable {
 }
 
 @MainActor final class DriveStore: ObservableObject {
+    private let feed=OwnerFeed()
+    @Published private(set) var connected=false
+    @Published private(set) var syncing=false
+    @Published private(set) var syncError:String?
+    @Published private(set) var hasPair=false
+    var automatic:Bool {record.synced != nil}
+    var synced:SyncedVehicle? {record.synced}
+    var syncHint:String {
+        if syncing {return "正在读取加密快照"}
+        if let syncError {return syncError}
+        if !connected {return automatic ? "已断开，显示最后记录":"连接自己的 Mac"}
+        guard let car=latest else {return "等待首次上报"}
+        if Date().timeIntervalSince(car.checked)>1200 {return "Mac 读取较早，请检查采集和云盘"}
+        if stale {return "Mac 已读取，车辆暂无新上报"}
+        return "已同步 · "+car.at.formatted(date:.omitted,time:.shortened)
+    }
+
+    private func storeBatch(_ batch:OwnerBatch) throws {
+        guard !isDemo,journalLoaded else {throw VehicleLinkError.storage}
+        if let previous=record.synced,previous.vehicle==batch.vehicle,previous.issued==batch.issued {
+            return
+        }
+        let old=record
+        record.synced=try SyncedVehicle(batch:batch,previous:record.synced,now:Date())
+        if old.synced==nil {record.ignored=[];record.arrivals=nil;picked=nil}
+        do {try persist()} catch {record=old;throw VehicleLinkError.storage}
+        UserDefaults.standard.set(true,forKey:"automaticVehicle")
+        updateModel()
+        updateWeb()
+    }
+
+    private func syncFailure(_ error:Error) {
+        syncError=(error as? OwnerFeed.Issue)?.errorDescription ?? "本机保存或读取失败，已保留原记录。请解锁后再试。"
+    }
+
+    func connect(_ folder:URL,code:String,spec:VehicleSpec) async -> Bool {
+        guard !syncing else {return false}
+        syncing=true;syncError=nil
+        defer {syncing=false}
+        do {
+            let batch=try await feed.pair(folder:folder,code:code)
+            do {
+                if isDemo {
+                    let demo=record
+                    do {
+                        try prepareJournal()
+                        let synced=try SyncedVehicle(batch:batch,previous:record.synced,now:Date())
+                        record.synced=synced
+                        try JSONEncoder().encode(record).write(to:cache,options:[.atomic,.completeFileProtection])
+                    } catch {
+                        record=demo; journalLoaded=false; photo=nil; updateModel()
+                        UserDefaults.standard.removeObject(forKey:"automaticVehicle")
+                        throw error
+                    }
+                    UserDefaults.standard.set(true,forKey:"automaticVehicle")
+                    updateModel()
+                    startPersonal()
+                } else {
+                    try prepareJournal()
+                    try storeBatch(batch)
+                }
+            } catch {
+                try await feed.unpair()
+                throw error
+            }
+            saveVehicle(spec)
+            connected=true;hasPair=true;pendingShot=false
+            return true
+        } catch {
+            hasPair=(try? await feed.isPaired()) ?? hasPair
+            syncFailure(error)
+            return false
+        }
+    }
+
+    func refreshOwner() async {
+        guard !syncing else {return}
+        syncing=true
+        defer {syncing=false}
+        do {
+            if !isDemo && !journalLoaded {
+                try prepareJournal()
+                lastError=nil
+            }
+            hasPair=try await feed.isPaired()
+            connected=hasPair && !isDemo && automatic
+            guard connected else {return}
+            let batch=try await feed.fetch()
+            try storeBatch(batch)
+            syncError=nil
+        } catch is CancellationError {return}
+        catch {syncFailure(error)}
+    }
+
+    func unlinkOwner() async {
+        guard !syncing else {return}
+        syncing=true
+        defer {syncing=false}
+        do {
+            try await feed.unpair()
+            connected=false;hasPair=false;syncError=nil
+        } catch {syncFailure(error)}
+    }
+
+    func forgetAutomaticHistory() {
+        guard !syncing,!hasPair,!connected,automatic,journalLoaded else {return}
+        let old=record
+        record.synced=nil
+        record.ignored=[];record.arrivals=nil
+        do {try persist()} catch {record=old;syncFailure(error);return}
+        UserDefaults.standard.removeObject(forKey:"automaticVehicle")
+        picked=nil;syncError=nil
+        updateModel()
+        updateWeb()
+    }
+
     @Published var tab: Deck = .home
     @Published var picked: Date?
     @Published var section: HistorySection = .energy
@@ -115,7 +232,8 @@ struct VehicleSpec: Equatable {
     }
     var currentNote:String {
         if isDemo {return "演示数据"}
-        guard let last=latest else {return "录入车况"}
+        if automatic {return syncHint}
+        guard let last=latest else {return "等待配对"}
         return last.at.formatted(.dateTime.month().day().hour().minute())+" · 本机"
     }
     func estimate(reserve:Double)->Int? {
@@ -158,12 +276,13 @@ struct VehicleSpec: Equatable {
         } catch CocoaError.fileReadNoSuchFile {
             record=JournalFile()
         }
+        UserDefaults.standard.set(automatic,forKey:"automaticVehicle")
         photo=UIImage(contentsOfFile:portrait.path)
         updateModel()
         journalLoaded=true
     }
     private func updateModel() {
-        journey=Journey(record.readings, excluding:record.ignored)
+        journey=Journey(record.synced?.readings ?? record.readings, excluding:record.ignored)
         importedTrips=record.importedTrips ?? []
 
         var review=record.arrivals ?? ArrivalArchive()
@@ -211,10 +330,8 @@ struct VehicleSpec: Equatable {
         do {try persist()} catch {lastError="未能保存区间选择。"}
     }
 
-    func startPersonal() {
-        guard isDemo else {return}
-        do {try prepareJournal()}
-        catch {lastError="无法读取本机记录，请解锁后重试。";return}
+    private func startPersonal() {
+        guard isDemo && journalLoaded && automatic else {return}
         bills=[]; picked=nil; lastError=nil; section = .energy; tab = .home
         for key in ["trip.km","trip.round","trip.reserve","energy.km","energy.days",
                     "ledger.estimate-price","ledger.month","ledger.filter"] {
@@ -225,7 +342,7 @@ struct VehicleSpec: Equatable {
     }
 
     func recordLocal(_ reading:CarReading) {
-        guard !isDemo, reading.at <= Date(), (0...100).contains(reading.soc),
+        guard !automatic,!isDemo, reading.at <= Date(), (0...100).contains(reading.soc),
               (0...9999).contains(reading.range ?? 0), (0...9_999_999).contains(reading.odometer ?? 0) else {return}
         let old=record
         record.readings.removeAll {$0.at == reading.at}
@@ -234,7 +351,7 @@ struct VehicleSpec: Equatable {
     }
 
     func clearLocalReadings() {
-        guard !isDemo else {return}
+        guard !isDemo,!automatic else {return}
         let old=record
         record.readings=[]; record.ignored=[]; record.arrivals=nil
         saveLocal(old)

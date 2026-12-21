@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 import Charts
 
 private let base = Color(uiColor:.systemGroupedBackground)
@@ -38,6 +39,7 @@ struct Cockpit: View {
     @AppStorage("garage.background") private var backdrop="bund"
     @AppStorage("garage.framing") private var framing=0
     @State private var showTelemetry=false
+    @State private var foreground=true
     @State private var showReports=false
     @State private var showScenes=false
     @State private var sceneKM=0.0
@@ -66,7 +68,7 @@ struct Cockpit: View {
         if store.isDemo {overlay = .link} else {showReports=true}
     }
     private func readings() {
-        if store.isDemo {showTelemetry=true} else {tool("reading")}
+        if store.isDemo || store.automatic {showTelemetry=true} else {overlay = .link}
     }
     var body:some View {
         TabView(selection:$store.tab) {
@@ -89,7 +91,16 @@ struct Cockpit: View {
         .onChange(of:store.tab){_,new in
             if store.toolPage != nil && store.toolTab != new{store.closeTool()}
         }
-        .fullScreenCover(isPresented:$showTelemetry){VehicleCenter()}
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.didBecomeActiveNotification)){_ in foreground=true}
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.didEnterBackgroundNotification)){_ in foreground=false}
+        .task(id:foreground) {
+            guard foreground else {return}
+            while !Task.isCancelled {
+                await store.refreshOwner()
+                do {try await Task.sleep(for:.seconds(60))}catch {return}
+            }
+        }
+        .fullScreenCover(isPresented:$showTelemetry){VehicleCenter(store:store)}
         .fullScreenCover(isPresented:$showReports){ReportImport(store:store)}
         .fullScreenCover(isPresented:$showScenes) {
             SceneView(store:store, distance:sceneKM) { value in
@@ -132,7 +143,7 @@ struct Cockpit: View {
                             HStack {
                                 Label("演示数据",systemImage:"play.circle")
                                 Spacer()
-                                Text("使用我的数据").fontWeight(.medium)
+                                Text("连接我的 Mac").fontWeight(.medium)
                                 Image(systemName:"chevron.right")
                             }.font(.subheadline).padding(.horizontal,16).frame(height:44).liquid()
                         }.padding(.horizontal,inset).padding(.top,8)
@@ -167,7 +178,20 @@ struct Cockpit: View {
                             }.pickerStyle(.segmented)
                         }
                         if store.section == .energy {
-                            EnergyPane(model:store.consumption,scenes:store.scenes,panel:side,month:$energyMonth,km:$forecastKM,days:$forecastDays)
+                            if store.automatic && store.consumption.months.isEmpty {
+                                if side != .leading {
+                                    VStack(alignment:.leading,spacing:12) {
+                                        Label("自动采集",systemImage:"chart.xyaxis.line").font(.headline)
+                                        LabeledContent("不同上报",value:"\(store.journey.points.count) 次")
+                                        LabeledContent("已观测里程",value:store.journey.observedKM.formatted(.number.precision(.fractionLength(0...1)))+" km")
+                                        Text("自配对后积累行驶样本。相邻上报间隔不超过 10 分钟，连续行驶至少 20 km 且电量下降至少 10 个百分点，才用于校准。不会把未观测的时间补成完整月报。").font(.footnote).foregroundStyle(.secondary)
+                                        Button("查看电量与里程"){store.section = .rides}
+                                    }.slab()
+                                }
+                                if side != .trailing {trend}
+                            } else {
+                                EnergyPane(model:store.consumption,scenes:store.scenes,panel:side,month:$energyMonth,km:$forecastKM,days:$forecastDays)
+                            }
                             if side != .trailing,let rate=store.journey.suggestedRate,rate>0 {
                                 VStack(alignment:.leading,spacing:9){
                                     Label("近期行驶对照",systemImage:"gauge.with.dots.needle.33percent").font(.headline)
@@ -193,8 +217,8 @@ struct Cockpit: View {
                     case .route:
                         RoutePane(panel:side,soc:car?.soc,rate:store.rate,basis:store.basis,km:$km,round:$round,reserve:$reserve,stale:store.stale,sourceTime:store.currentNote,demo:store.isDemo,capacity:store.capacity,capacityText:store.capacityText,openStations:{tool("stations")})
                         if side != .leading {
-                            if !store.isDemo {
-                                Label("按手动记录和导入的历史估算，出发前请核对最新电量。",systemImage:"info.circle").font(.footnote).foregroundStyle(.secondary).slab()
+                            if !store.isDemo && !store.automatic {
+                                Label("尚未开启自动同步。请前往「更多 → 自动同步」连接 Mac。",systemImage:"info.circle").font(.footnote).foregroundStyle(.secondary).slab()
                             } else {
                                 ArrivalReview(journey:store.journey,km:km,round:round,reserve:reserve,rate:store.rate,
                                               archive:Binding(get:{store.arrivalLog},set:{store.saveArrival($0)}))
@@ -221,16 +245,13 @@ struct Cockpit: View {
                 GarageHero(store:store,background:$backdrop,width:width,height:height,
                     appearance:{overlay = .appearance},sync:{overlay = .link},inspect:readings)
                 VStack(spacing:wide ? 11:14) {
-                    if !store.isDemo && (car == nil || store.rate == nil) {
-                        VStack(spacing:1){
-                            if car == nil {action("battery.75percent","更新车况","填入当前电量，或从极氪截图中识别"){tool("reading")}}
-                            if store.rate == nil {action("chart.bar","导入行程月报","用自己的电耗估算可用续航"){reports()}}
-                        }.slab()
+                    if !store.isDemo && (!store.connected || store.syncError != nil) {
+                        action("icloud.slash","自动同步",store.syncHint){overlay = .link}.slab()
                     }
                     HomeControls(relay:relay,store:store){showControls=true}
                     instruments(wide:wide)
                     quickLinks(compact:width<530)
-                    if store.pendingShot {action("doc.viewfinder","核对快捷指令截图","在本机确认读数"){tool("home")}.slab()}
+                    if store.pendingShot && !store.automatic {action("doc.viewfinder","核对快捷指令截图","在本机确认读数"){tool("home")}.slab()}
                     if let error=store.lastError {action("exclamationmark.circle","本机记录",error){overlay = .link}.slab()}
                     if wide {
                         HStack(alignment:.top,spacing:14){
@@ -244,6 +265,7 @@ struct Cockpit: View {
                 }.padding(.horizontal,inset).padding(.bottom,24)
             }.frame(width:width)
         }.scrollIndicators(.hidden)
+        .refreshable {await store.refreshOwner()}
         .scrollClipDisabled()
         .frame(width:width,height:height)
     }
@@ -260,9 +282,9 @@ struct Cockpit: View {
             }.buttonStyle(.plain)
         }
         return HStack(spacing:compact ? 6:9){
-            quick("car.side",store.isDemo ? "车况":"录入"){readings()}
+            quick("car.side","车况"){readings()}
             quick("chart.xyaxis.line","能耗"){store.section = .energy;jump(.history)}
-            quick("square.and.arrow.down","导入"){reports()}
+            quick("icloud","同步"){overlay = .link}
             quick("ev.charger.fill","充电站"){tool("stations")}
             quick("parkingsign","停车"){tool("parking")}
         }
@@ -371,14 +393,14 @@ struct Cockpit: View {
         if side != .trailing {
             VStack(spacing:3){
                 if store.isDemo {
-                    action("car.side","车况演示","胎压、座舱和充电均为模拟数据"){showTelemetry=true}
+                    action("car.side","车况演示","胎压和舱温为模拟数据"){showTelemetry=true}
                 } else {
-                    action("battery.75percent","更新车况","手动填写电量、表显续航和总里程"){tool("reading")}
+                    action("car.side","车况中心","查看上报时间、胎压和舱温"){readings()}
                 }
                 action("square.and.arrow.down","导入历史","月报、行程与文件"){reports()}
                 action("fan.fill","车辆控制","关联自己创建的快捷指令"){showControls=true}
                     .accessibilityIdentifier("more.controls")
-                action("car.side","车辆与数据",store.isDemo ? "演示模式 · 使用我的数据":"\(store.vehicle.model) · \(store.capacityText) kWh"){overlay = .link}
+                action("icloud","自动同步",store.isDemo ? "连接我的 Mac":store.syncHint){overlay = .link}
                 action("photo.on.rectangle","爱车封面","在手机上选取照片"){overlay = .appearance}
                 action("waveform.path.ecg","个人续航",store.basis){overlay = .model}
                 separator
@@ -395,7 +417,7 @@ struct Cockpit: View {
                 action("point.3.connected.trianglepath.dotted","可达距离"){tool("radius")}
                 action("rectangle.split.2x1","自选双栏"){tool("board")}
                 separator
-                action("doc.viewfinder","截图与手动校正"){tool("home")}
+                if !store.automatic && !store.isDemo {action("doc.viewfinder","旧版本机记录"){tool("home")}}
                 action("externaldrive","备份与恢复","本机账本与工具记录"){tool("data")}
                 action("square.grid.2x2","全部工具"){tool("more")}
             }.padding(.horizontal,16).padding(.vertical,6).background(surface,in:RoundedRectangle(cornerRadius:22))
@@ -403,27 +425,15 @@ struct Cockpit: View {
     }
     private func detail(_ item:Overlay)->some View {
         NavigationStack {
-            List {
+            Group {
                 if item == .link {
-                    if store.isDemo {
-                        Section {
-                            Label("正在体验极氪车主手记",systemImage:"car.fill").font(.headline)
-                            Text("车辆、行程和账本都是演示数据。可以切换背景、查看能耗，或在出行页试算往返电量。演示中不会执行车控。")
-                        }
-                    }
                     VehicleSettings(store:store){ first in
-                        if first {energyMonth=""; km=0; round=false; reserve=15; forecastKM=100; forecastDays=1}
+                        if first {energyMonth="";km=0;round=false;reserve=15;forecastKM=100;forecastDays=1}
                         overlay=nil
                     }
-                    Section("本机模式") {
-                        Text("车主自制，未经极氪官方授权或认证。本应用不登录极氪账号，也不自动读取车况。电量和里程以你保存的读数为准。请在停车后操作。")
-                        if !store.isDemo {
-                            if let latest=store.latest {LabeledContent("最近记录",value:stamp(latest.at))}
-                            Button("更新车况"){overlay=nil; tool("reading")}
-                            Button("导入历史"){overlay=nil; reports()}
-                        }
-                    }
-                } else if item == .appearance {
+                } else {
+                  List {
+                   if item == .appearance {
                     if !(store.photo != nil && (backdrop.isEmpty || backdrop=="photo")) {
                         Section {
                             Picker("首页取景",selection:$framing) {
@@ -461,10 +471,12 @@ struct Cockpit: View {
                         if !store.isDemo {Button("手动校准与实测"){overlay=nil;tool("range")}}
                     }.font(.subheadline)
                 }
+                  }
+                }
             }
-            .navigationTitle(item == .link ? "车辆与数据":item == .model ? "个人续航":"爱车封面")
+            .navigationTitle(item == .link ? "自动同步":item == .model ? "个人续航":"爱车封面")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar{ToolbarItem(placement:.cancellationAction){Button("关闭"){overlay=nil}}}
+            .toolbar{ToolbarItem(placement:.cancellationAction){Button("关闭"){overlay=nil}.disabled(item == .link && store.syncing)}}
             .onChange(of:selection){_,value in
                 guard let value else{return}
                 Task{
@@ -478,45 +490,104 @@ struct Cockpit: View {
     private func stamp(_ date:Date)->String {date.formatted(.dateTime.month(.defaultDigits).day().hour().minute())}
 }
 
-private struct VehicleSettings: View {
+private struct VehicleSettings:View {
     @ObservedObject var store:DriveStore
     let saved:(Bool)->Void
     @State private var name=""
     @State private var kWh=""
+    @State private var code=""
+    @State private var choosing=false
+    @State private var removing=false
+    @State private var clearHistory=false
+    @State private var pickerFailed=false
     private var spec:VehicleSpec? {VehicleSpec(name,kWh)}
+    private var codeLength:Int {code.trimmingCharacters(in:.whitespacesAndNewlines).utf8.count}
 
     var body:some View {
-        Section {
-            LabeledContent("车型") {
-                TextField("例如 001、7X",text:$name)
-                    .multilineTextAlignment(.trailing).autocorrectionDisabled()
+        List {
+            if !store.connected && !store.hasPair {
+                Section {
+                    Label("车况由自己的 Mac 采集",systemImage:"macbook.and.iphone").font(.headline)
+                    Text("先在 Mac 上运行下载包里的「Collector → 车主手记.command」。用已获授权的分享副账号登录，Mac 会把加密快照写到个人 iCloud 云盘。")
+                    Text("两台设备需要登录同一 Apple 账户。车主自制，接入未经极氪官方授权，可能导致同号掉线或受限。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             }
-            HStack {
-                Text("标称电池容量")
-                TextField("按本车配置填写",text:$kWh).multilineTextAlignment(.trailing)
-                    .keyboardType(.decimalPad)
-                Text("kWh").foregroundStyle(.secondary)
+            Section {
+                LabeledContent("车型") {
+                    TextField("例如 001、7X",text:$name)
+                        .multilineTextAlignment(.trailing).autocorrectionDisabled()
+                }
+                HStack {
+                    Text("标称电池容量")
+                    TextField("按本车配置填写",text:$kWh).multilineTextAlignment(.trailing).keyboardType(.decimalPad)
+                    Text("kWh").foregroundStyle(.secondary)
+                }
+                if spec==nil && !name.isEmpty && !kWh.isEmpty {
+                    Text("车型最多 16 个字符，容量 10–250 kWh，最多两位小数。").font(.footnote).foregroundStyle(.orange)
+                }
+                if !store.isDemo,let spec,spec != store.vehicle {
+                    Button("保存车辆信息"){store.saveVehicle(spec);saved(false)}
+                }
+            } header: {Text("我的纯电车")} footer:{
+                Text("按实际配置填写。名称仅用于显示，不会切换车辆或快捷指令的目标。只连接与已有记录相同的车。")
             }
-            if spec==nil && !name.isEmpty && !kWh.isEmpty {
-                Text("车型最多 16 个字符，容量 10–250 kWh，最多两位小数。")
-                    .font(.footnote).foregroundStyle(.orange)
+            if store.hasPair {
+                if store.connected {
+                    Section {
+                        SyncTimes(store:store)
+                        Button("检查最新快照"){Task{await store.refreshOwner()}}.disabled(store.syncing)
+                    } header: {Text("同步状态")}
+                }
+                Section {
+                    Button("断开同步",role:.destructive){removing=true}.disabled(store.syncing)
+                } footer:{Text("移除手机上的目录授权与密钥，保留已同步记录。Mac 仍会继续采集。重配时请使用原账号的同一采集服务。")}
+            } else {
+                Section {
+                    SecureField("粘贴 Mac 显示的配对码",text:$code)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button {
+                        pickerFailed=false;choosing=true
+                    } label: {
+                        if store.syncing {ProgressView()}
+                        else {Label("选择同步文件夹并配对",systemImage:"folder.badge.plus")}
+                    }.disabled(store.syncing || spec==nil || codeLength != 43)
+                    if codeLength != 0 && codeLength != 43 {
+                        Text("配对码应为 43 位。请勿输入极氪密码或短信验证码。").font(.footnote).foregroundStyle(.orange)
+                    }
+                    if pickerFailed {Text("文件夹选择失败，请确认云盘已经同步。").foregroundStyle(.orange)}
+                } header:{Text("首次连接")} footer:{
+                    Text("在 iCloud 云盘中选择「车主手记同步」文件夹。请勿选择云盘根目录。验证成功后自动退出演示，以后打开 App 即可同步。")
+                }
             }
-            Button(store.isDemo ? "使用我的数据":"保存车辆信息"){
-                guard let spec else{return}
-                let first=store.isDemo
-                if first {store.startPersonal()}
-                guard !store.isDemo else{return}
-                store.saveVehicle(spec)
-                saved(first)
-            }.disabled(spec==nil || (!store.isDemo && spec==store.vehicle))
-            if let error=store.lastError {Text(error).foregroundStyle(.orange)}
-        } header:{
-            Text("我的纯电车")
-        } footer:{
-            Text(store.isDemo ? "同一车型可能有多种电池容量，请按本车配置填写。保存后退出演示，保留车库外观。":"只保存一辆车。修正容量会更新估算，保留历史。修改车型不会切换车辆、切换极氪账号或改变快捷指令的目标。")
+            if store.automatic && !store.hasPair && !store.connected {
+                Section {
+                    Button("清除本机自动记录",role:.destructive){clearHistory=true}.disabled(store.syncing)
+                } footer:{
+                    Text("仅在 Mac 已删除旧绑定并重新创建时使用。会移除手机内自动采集的历史、区间选择与到达复盘。单纯更换配对码无需清除。")
+                }
+            }
+            if let error=store.syncError ?? store.lastError {
+                Section {Text(error).foregroundStyle(.orange)}
+            }
         }
         .onAppear {
             if !store.isDemo {name=store.vehicle.model;kWh=store.capacityText}
+        }
+        .interactiveDismissDisabled(store.syncing)
+        .confirmationDialog("断开这台手机的自动同步？",isPresented:$removing,titleVisibility:.visible){
+            Button("断开同步",role:.destructive){Task{await store.unlinkOwner()}}
+        }
+        .alert("确认清除本机自动记录？",isPresented:$clearHistory){
+            Button("取消",role:.cancel){}
+            Button("清除记录",role:.destructive){store.forgetAutomaticHistory()}
+        } message:{Text("该操作不能撤销。保留旧版本机手填记录、月报和账本。请勿将不同车辆的资料混用。")}
+        .fileImporter(isPresented:$choosing,allowedContentTypes:[.folder]) { result in
+            guard case let .success(url)=result,let spec else {pickerFailed=true;return}
+            let first=store.isDemo,secret=code
+            Task {
+                if await store.connect(url,code:secret,spec:spec) {code="";saved(first)}
+            }
         }
     }
 }

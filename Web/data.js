@@ -96,20 +96,20 @@
         <p class="mini muted">工具记录保存在这台设备上。账单也会显示在 App 的账本中。</p>
       </section>
       <section class="card stack"><h3>备份范围</h3>
-        <p class="mini muted">包括账单、工具设置、实测区间和最近一条手动或截图读数。车型与电池容量、早期车况读数、月报、导入的行程和照片不在此备份中。</p>
+        <p class="mini muted">包括账单、工具设置、实测区间${window.automaticVehicle?'。自动车况和配对信息不导出':'和最近一条手动或截图读数'}。车型与电池容量、早期车况读数、月报、导入的行程和照片不在此备份中。</p>
       </section>
       <section class="card stack">
         <h2>备份与恢复</h2>
-        <p class="mini muted">JSON 备份未加密，包含车况、账单、站点别名和用车设置。请选择「在我的 iPhone 上」。存到 iCloud 云盘或分享给其他人，数据会离开本机。</p>
+        <p class="mini muted">JSON 备份未加密，包含账单、站点别名和用车设置等信息。请选择「在我的 iPhone 上」。存到 iCloud 云盘或分享给其他人，数据会离开本机。</p>
         <button class="btn" data-d-act="download">保存本机备份</button>
         ${!window.webkit?.messageHandlers?.shareFile && navigator.share && navigator.canShare?'<button class="btn alt" data-d-act="share">打开分享菜单</button>':''}
         <input hidden type="file" accept=".json,application/json" data-d-input style="display:none">
         <button class="btn alt" data-d-act="choose">选择备份文件恢复</button>
-        <p class="mini muted">恢复会替换工具记录和账单。车况按时间合并，同一时刻采用备份中的读数。请先备份当前数据。</p>
+        <p class="mini muted">恢复会替换工具记录和账单。${window.automaticVehicle?'备份里的车况会跳过，保留自动车况。':'车况按时间合并，同一时刻采用备份中的读数。'}请先备份当前数据。</p>
         <div data-d-preview></div>
       </section>
       <section class="card stack">
-        <h3>清空工具记录</h3><p class="mini muted">将删除工具设置、工具封面、账单和手动或截图读数历史、区间排除和抵达复盘。月报、导入的行程、座驾封面、已导出的文件和提醒不受影响。</p>
+        <h3>清空工具记录</h3><p class="mini muted">${eraseNote()}月报、导入的行程、座驾封面、已导出的文件和提醒不受影响。</p>
         <button class="btn alt danger" data-d-act="clear">清空本机工具记录…</button>
         <div data-d-warning></div>
       </section>
@@ -118,7 +118,7 @@
 
   async function backup(share) {
     if (locked) return window.toast('暂时无法读取原记录，已停止导出，避免保存空备份。');
-    const data=clean({routine:null,places:[],...window.db},false);
+    const data=clean({routine:null,places:[],...forStorage(window.db)},false);
     const file=new File([JSON.stringify({format:'xingzhi001-v1',data})],'极氪车主手记-'+window.day()+'.json',{type:'application/json'});
     check(file.size<=limit);
     if(window.webkit?.messageHandlers?.shareFile){
@@ -139,10 +139,11 @@
     root.querySelector('[data-d-preview]').innerHTML='';
     root.querySelector('[data-d-warning]').innerHTML='';
   };
+  const eraseNote=()=>window.automaticVehicle?'将删除账单、工具记录、工具封面和设置。自动车况和配对不受影响。':'将删除账单、工具设置、工具封面、手动或截图读数历史、区间排除和抵达复盘。';
   function preview(root,data) {
     dismiss(root);
     pending=data;
-    const overview=data?counts(data).map(([k,v])=>k+' '+v).join(' · '):'将清空账单、手动或截图读数历史、区间排除和抵达复盘、工具封面和设置。月报和导入的行程会保留。';
+    const overview=data?counts(data).map(([k,v])=>k+' '+v).join(' · '):eraseNote()+'月报和导入的行程会保留。';
     const section=root.querySelector(data?'[data-d-preview]':'[data-d-warning]');
     section.innerHTML=`<div class="stack soft"><b>${data?'备份已校验':'确定清空？'}</b>
       <p class="mini">${overview}</p><div class="grid"><button class="btn alt" data-d-act="cancel">取消</button>
@@ -174,8 +175,8 @@
     } else if (act==='clear') preview(root,null);
     else if (act==='cancel') dismiss(root);
     else if (act==='erase' || (act==='replace' && pending)) {
-      if (!window.confirm(act==='erase'?'确认清空所有工具记录、账单及手动或截图读数历史、区间排除和抵达复盘？月报和导入的行程将保留。此操作无法撤销。':'用备份替换本机工具记录和账单？此操作无法撤销。')) return;
-      const next=act==='erase'?blank():pending;
+      if (!window.confirm(act==='erase'?eraseNote()+'确认清空？此操作无法撤销。':'用备份替换本机工具记录和账单？此操作无法撤销。')) return;
+      const next=act==='erase'?blank():forStorage(pending);
       try { localStorage.setItem(key,JSON.stringify(next)); }
       catch { return window.toast('本机存储不可用或空间不足，现有记录未更改。'); }
       if (act==='erase') {
@@ -186,7 +187,7 @@
       if(act==='erase') {
         try { await window.clearCover() } catch { coverError=true }
       }
-      window.db=next;
+      window.db=forDisplay(next);
       if(typeof locked!=='undefined')locked=false;
       pending=null;
       window.commit(coverError?'工具记录已清空，工具封面清除未确认，请重试':act==='erase'?'工具记录已清空':'已恢复工具记录',act);

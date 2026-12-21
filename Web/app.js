@@ -1,7 +1,12 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const key='xingzhi001-v1';
-const blank=()=>({soc:null,reserve:15,range:null,odometer:null,updatedAt:null,reported:null,trip:null,manualEc:null,samples:[],months:{},bills:[],tyres:[],parks:[],plan:null,stations:[],parkClock:null,routine:null,places:[]});
+const emptyReading={soc:null,range:null,odometer:null,updatedAt:null,reported:null};
+const blank=()=>({...emptyReading,reserve:15,trip:null,manualEc:null,samples:[],months:{},bills:[],tyres:[],parks:[],plan:null,stations:[],parkClock:null,routine:null,places:[]});
+// The automatic reading lives only in memory. Tool storage and plain backups retain the old schema.
+let syncedReading=emptyReading;
+const forStorage=data=>window.automaticVehicle?{...data,...emptyReading}:data;
+const forDisplay=data=>window.automaticVehicle?{...data,...syncedReading}:data;
 window.esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 window.day=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 const numeric=(v,max=9999999)=>typeof v==='number'&&v>=0&&v<=max;
@@ -27,11 +32,11 @@ const tabs={home:'车况',range:'续航',charge:'补能',cost:'账本',more:'更
 const names={board:'我的双栏',home:'极氪车主手记',range:'个人续航',charge:'出行与补能',cost:'用车账本',more:'更多工具',stations:'充电站对比',health:'停车与胎压',data:'本机数据',parking:'停车计时',brief:'出发简报',radius:'可达距离',habits:'用车习惯'};
 let tab='home',timer,warning='';
 let locked=false;
-try{const previous=localStorage.getItem(key);window.db=previous?sanitizeLocal(JSON.parse(previous)):blank()}catch{window.db=blank();locked=true;warning='本机工具记录读取失败，原记录已保留。请检查设备日期和存储空间。'}
+try{const previous=localStorage.getItem(key);window.db=previous?forDisplay(sanitizeLocal(JSON.parse(previous))):blank()}catch{window.db=blank();locked=true;warning='本机工具记录读取失败，原记录已保留。请检查设备日期和存储空间。'}
 window.toast=msg=>{clearTimeout(timer);$('notice').textContent=msg;timer=setTimeout(()=>$('notice').textContent='',3000)};
 window.commit=msg=>{
   if(locked){paint();toast('当前更改暂存在此页面，未覆盖原记录');return false}
-  try{localStorage.setItem(key,JSON.stringify(db));warning=''}catch{warning='存储不可用或已满，这次变更可能无法保留。请先在本机备份。'}
+  try{localStorage.setItem(key,JSON.stringify(forStorage(db)));warning=''}catch{warning='存储不可用或已满，这次变更可能无法保留。请先在本机备份。'}
   paint();if(msg)toast(warning||msg);return !warning
 };
 window.go=dest=>{
@@ -60,17 +65,17 @@ function homePage(){
  const rate=p?forecast(db,p.scene).rate:0;
  const target=rate?Math.ceil(planned/rate+db.reserve-1e-9):null;
  const next=(!p?'算算下次出发要充多少电':`${p.round?'往返':'单程'} ${+planned.toFixed(1)} km · ${target===null?'缺少电耗数据':target>100?'需中途补电':'建议出发 '+target+'%'}`);
- const saved=known?'记录于 '+ts(db.updatedAt):'还没有车况记录';
+ const saved=known?(window.automaticVehicle?'车辆上报于 ':'记录于 ')+ts(db.updatedAt):'还没有车况记录';
  return `<div class="stack">
  <section class="hero">
  <div class="row"><span class="state">${known?'上次电量 · 非实时':'我的座驾'}</span><button type="button" data-cover aria-label="更换爱车封面"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" class="icon"><path d="M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>封面</button></div>
  <div class="row"><div class="heroNum">${known?db.soc+'<span class="unit">%</span>':'—'}</div>
- <button type="button" data-update class="heroBtn">${known?'更新车况':'记录车况'}</button></div>
+ ${window.automaticVehicle?'<button type="button" data-go="range" class="heroBtn">试算设置</button>':'<button type="button" data-update class="heroBtn">'+(known?'更新车况':'记录车况')+'</button>'}</div>
  <div class="tag">${saved}${db.reported?' · 车况更新 '+esc(db.reported):''}<span class="illustration"> · 车辆示意图</span></div>
  <img class="wall" src="./side-layer.png" alt="车辆侧面示意图">
  <div class="stats"><div><small class="tag">表显续航</small><b>${val(db.range,' km')}</b></div><div><small class="tag">可用估算</small><b style="color:var(--ink)">${val(km,' km')}</b></div><div><small class="tag">预留电量</small><b>${db.reserve}%</b></div></div>
  </section>
- ${!known?'<div class="mini muted" style="margin:0 3px">点「记录车况」可手动填写或选择极氪截图，核对后再保存。</div>':''}
+ ${!known?'<div class="mini muted" style="margin:0 3px">'+(window.automaticVehicle?'暂无自动车况，请在座驾页检查同步状态。':'点「记录车况」可手动填写或选择极氪截图，核对后再保存。')+'</div>':''}
  <button class="btn alt full" data-go="board">我的双栏<span> · 选择两个面板</span></button><div class="features">${[['range','个人续航'],['charge','充电提醒'],['cost','用车成本']].map(([k,name])=>`<button class="tile card" data-go="${k}">${icon(k)}${name}</button>`).join('')}</div>
  <section class="card stack"><div class="row"><h2>下一程</h2><button class="btn plain" data-go="charge">${p?'修改计划':'规划出行'}</button></div>
  <div><b>${next}</b><p class="mini muted">${!f.rate?'先填写近期电耗，或用一段无补电行程校准。':esc(f.basis)+' · 已留出 '+db.reserve+'% 电量。'}</p></div>
@@ -83,6 +88,7 @@ function homePage(){
 }
 const numField=(name,label,value='',max=9999999,hint='选填')=>`<label>${label}<input name="${name}" type="number" min="0" step="any" max="${max}" inputmode="decimal" value="${numeric(value)?value:''}" placeholder="${hint}"></label>`;
 function openEdit(){
+ if(window.automaticVehicle)return;
  const s=$('sheet');
  s.innerHTML=`<div class="row"><h2 id="sheettitle">更新车况</h2><button class="circle" data-dismiss aria-label="关闭">${icon('close')}</button></div>
  <form id="edit" autocomplete="off" class="stack" style="margin-top:16px"><div class="grid">
@@ -142,7 +148,7 @@ document.addEventListener('click',e=>{
  if(b.dataset.go)go(b.dataset.go);
  if(b.hasAttribute('data-dismiss'))$('sheet').close();
  if(b.hasAttribute('data-update'))openEdit();
- if(b.hasAttribute('data-parse')){
+ if(!window.automaticVehicle&&b.hasAttribute('data-parse')){
    const f=$('edit'), parsed=parseNotes($('raw').value.slice(0,12000));let count=0;
    for(const [k,v] of Object.entries(parsed))if(f.elements.namedItem(k)){f.elements.namedItem(k).value=v;count++}
    if(parsed.distance!=null||parsed.total!=null||parsed.dynamic!=null)$('tripEdit').open=true;
@@ -156,6 +162,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('submit',e=>{
  if(e.target.id!=='edit')return;e.preventDefault();
+ if(window.automaticVehicle)return;
  const f=e.target, read=k=>{const x=f.elements.namedItem(k).valueAsNumber;return Number.isFinite(x)?x:null};
  const soc=read('soc'),reserve=read('reserve'),manualEc=read('manualEc'),distance=read('distance'),total=read('total'),dynamic=read('dynamic');
  if(!numeric(reserve,100)||(manualEc!==null&&manualEc<5)||(dynamic!==null&&dynamic<5)||((distance===null)!==(total===null))||distance===0){

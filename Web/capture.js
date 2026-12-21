@@ -19,7 +19,7 @@
   }
   window.clearCapture=dismiss;
   window.iosPending=item=>{
-    current=item?.id?item:null;
+    current=!window.automaticVehicle&&item?.id?item:null;
     const box=$('incoming');
     box.replaceChildren();
     if(!current)return;
@@ -29,7 +29,7 @@
     const [skip,save]=box.querySelectorAll('button');
     skip.onclick=dismiss;
     save.onclick=()=>{
-      if(current!==item)return;
+      if(window.automaticVehicle||current!==item)return;
       if(!usable(item)){dismiss();toast('截图已过期或已有更新车况');return}
       if(!['home','board'].includes(tab)){toast('请保存正在编辑的内容，回到车况页再确认');return}
       if(locked || $('sheet').open)return toast('请先检查本机存储或完成编辑');

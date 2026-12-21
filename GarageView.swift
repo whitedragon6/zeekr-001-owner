@@ -274,7 +274,7 @@ struct GarageHero:View {
                 .accessibilityElement().accessibilityAddTraits(.isButton)
                 .accessibilityAction {tapCar()}
                 .accessibilityValue(["前侧","正侧","后侧"][angle])
-                .accessibilityLabel(!store.isDemo ? "更新车况" : annotated ? "收起车身标注":"点按车辆查看车况")
+                .accessibilityLabel(!store.isDemo ? "车况中心" : annotated ? "收起车身标注":"点按车辆查看车况")
                 .accessibilityIdentifier("garage.body")
                 .simultaneousGesture(DragGesture(minimumDistance:18).onEnded { drag in
                     let x=drag.translation.width
@@ -315,10 +315,13 @@ struct GarageHero:View {
         .fullScreenCover(isPresented:$viewer){GarageViewer(angle:$position,background:$background)}
     }
     private var quickStamp:String {
-        guard !store.isDemo else {return "演示 · 使用我的数据"}
-        guard let at=store.latest?.at else {return "录入车况"}
+        guard !store.isDemo else {return "演示 · 连接 Mac"}
+        guard store.connected else {return store.automatic ? "同步已断开":"连接 Mac"}
+        if store.syncing {return "读取中"}
+        if store.syncError != nil {return "同步异常"}
+        guard let at=store.latest?.at else {return "等待上报"}
         let short=at.formatted(.dateTime.hour(.twoDigits(amPM:.omitted)).minute())
-        if Calendar.current.isDateInToday(at) {return short+" · 本机"}
+        if Calendar.current.isDateInToday(at) {return short+(store.stale ? " · 旧数据":" · 上报")}
         return at.formatted(.dateTime.month(.defaultDigits).day())+" "+short
     }
     private var header:some View {
@@ -341,9 +344,11 @@ struct GarageHero:View {
                 }
             }.layoutPriority(1)
             if !store.isDemo {
-                Button(action:inspect) {
-                    Image(systemName:"square.and.pencil").frame(width:40,height:40).garageGlass()
-                }.accessibilityLabel("更新车况")
+                Button {
+                    if store.connected {Task {await store.refreshOwner()}} else {sync()}
+                } label:{
+                    Image(systemName:store.connected ? "arrow.clockwise":"icloud").frame(width:40,height:40).garageGlass()
+                }.disabled(store.syncing).accessibilityLabel(store.connected ? "读取最新快照":"连接 Mac")
             }
         }
     }

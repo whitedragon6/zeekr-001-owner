@@ -95,6 +95,7 @@ struct CaptureReading: Decodable {
 }
 
 enum CaptureInbox {
+    static var automatic: Bool { UserDefaults.standard.bool(forKey: "automaticVehicle") }
     static let updated = Notification.Name("local.xingzhi.owner.capture")
     // Serialize the in-app intent and UI. The file is replaced atomically.
     private static let lock = NSLock()
@@ -112,7 +113,7 @@ enum CaptureInbox {
         lock.lock()
         defer { lock.unlock() }
         let now = Date()
-        guard reading.fresh(now) else { return false }
+        guard !automatic, reading.fresh(now) else { return false }
         if let previous = try read(), previous.fresh(now), previous.at >= reading.at { return false }
         var folder = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -127,7 +128,7 @@ enum CaptureInbox {
     static func pending() -> [String: Any]? {
         lock.lock()
         defer { lock.unlock() }
-        guard let item = try? read() else { return nil }
+        guard !automatic, let item = try? read() else { return nil }
         guard item.fresh(Date()) else {
             try? FileManager.default.removeItem(at: url)
             return nil
@@ -153,7 +154,10 @@ struct ReadVehicleCapture: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         guard UserDefaults.standard.bool(forKey: "ownerMode") else {
-            return .result(dialog: "请先打开「极氪车主手记」退出演示，开始使用本机记录。")
+            return .result(dialog: "请先打开「极氪车主手记」连接自己的 Mac，开始自动同步。")
+        }
+        guard !CaptureInbox.automatic else {
+            return .result(dialog: "当前车况来自自动同步，不能用截图覆盖。请在「极氪车主手记」查看上报时间。")
         }
         let data = image.data
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,

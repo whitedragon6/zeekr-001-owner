@@ -11,7 +11,7 @@
 
   function result(plan) {
     const { soc, reserve, updatedAt } = window.db;
-    const charge = pct(soc) ? `上次记录 ${fmt(soc)}% · ${stamp(updatedAt)}` : '还没有手动记录电量';
+    const charge = pct(soc) ? `上次记录 ${fmt(soc)}% · ${stamp(updatedAt)}` : '尚无电量记录';
     const note = `<div class="q-sub">${charge} · 非实时</div>`;
     if (!Number.isFinite(plan.km) || plan.km <= 0) {
       return note + '<h3>填写单程距离，估算是否需要补电</h3>' + action('stations','比较充电站');
@@ -33,7 +33,7 @@
         basisText + action('stations','比较充电站');
     }
     if (!pct(soc)) {
-      return intro + `<h2>建议出发电量 ≥ ${target}%</h2>` + basisText + action('home','记录电量');
+      return intro + `<h2>建议出发电量 ≥ ${target}%</h2>` + basisText + action('home',window.automaticVehicle?'查看车况':'记录电量');
     }
     const arrival = soc - usage;
     const extra = Math.max(0, target - soc);
@@ -47,7 +47,7 @@
       ? '<h2>按记录电量，预计无法全程到达</h2>'
       : `<div>不补电，到达约 <strong class="q-number">${fmt(Math.max(0,arrival))}%</strong></div>`) +
       `<div>${message}</div>` + (extra ? `<div class="q-sub">${plugText}</div>` : '') + basisText +
-      `<div class="grid">${action('home','更新电量')}${action('stations','比较充电站')}</div>`;
+      `<div class="grid">${action('home',window.automaticVehicle?'查看车况':'更新电量')}${action('stations','比较充电站')}</div>`;
   }
 
   window.chargePage = () => {

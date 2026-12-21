@@ -16,7 +16,7 @@ function arrangeDuo(k){
  root.append(first,second)
 }
 window.iosVehicleText=text=>{
- if(!$('sheet').open || !$('raw'))return;
+ if(window.automaticVehicle || !$('sheet').open || !$('raw'))return;
  if(typeof text!=='string'||!text.trim()){$('parseNote').textContent='没有读到文字，可以重新选图或手动录入。';return}
  $('raw').value=text.slice(0,12000);
  $('sheet').querySelector('[data-parse]').click()
@@ -24,7 +24,7 @@ window.iosVehicleText=text=>{
 window.iosReminderResult=ok=>toast(ok?'本机已安排提醒，请在系统通知设置里核对权限':'提醒未设置，请检查时间与通知权限');
 window.iosShareResult=ok=>toast(ok?'已完成分享或保存':'没有导出文件');
 document.addEventListener('click',e=>{
- if(e.target.closest('[data-ios-pick]'))window.webkit?.messageHandlers?.pickVehicle?.postMessage({})
+ if(!window.automaticVehicle&&e.target.closest('[data-ios-pick]'))window.webkit?.messageHandlers?.pickVehicle?.postMessage({})
 });
 function keepInputVisible(){
  const field=document.activeElement;

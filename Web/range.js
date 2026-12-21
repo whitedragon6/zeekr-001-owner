@@ -55,7 +55,7 @@
     const f = window.forecast(s, scene);
     const evidence = f.count ? `${f.count} 段 · ${n(f.km)} km · 每百分点 ${n(f.rate, 2)} km` : '';
     let hint = '气温、速度和可用容量都会影响实际里程。';
-    if (remaining(s) === null) hint = '填写当前电量和预留电量即可试算。';
+    if (remaining(s) === null) hint = window.automaticVehicle ? '暂无自动车况，请在座驾页检查同步状态。' : '填写当前电量和预留电量即可试算。';
     else if (!f.rate) hint = '填写百公里电耗、导入行程统计或保存一段实测。';
     else if (s.soc <= s.reserve) hint = '当前电量已达到或低于预留值。';
     else if (!f.count) hint = '按设置的电池容量折算，尚无个人实测。';
@@ -92,6 +92,7 @@
         <button class="btn plain danger" type="button" data-r-remove="${window.esc(String(x.id))}">删除</button></div>`;
     }).join('');
   }
+  const automaticSOC = () => '<div>车辆上报电量<p data-r-soc>'+(window.db.soc===null?'—':window.db.soc+'%')+'</p></div>';
   window.rangePage = () => {
     const s = window.db;
     const records = history(s);
@@ -124,7 +125,7 @@
       </section>
       <form class="card" data-r-form="settings" novalidate>
         <div class="grid">
-          ${field('当前电量 %','soc',s.soc,'请输入')}
+          ${window.automaticVehicle ? automaticSOC() : field('当前电量 %','soc',s.soc,'请输入')}
           ${field('预留电量 %','reserve',s.reserve,'请输入')}
         </div>
         ${field('参考电耗 · 度/百公里','manualEc',s.manualEc,'可选，留空采用行程数据',150)}
@@ -157,7 +158,7 @@
       if (input.validity.badInput) return NaN;
       return input.value === '' ? null : input.valueAsNumber;
     };
-    return {soc: read('soc'), reserve: read('reserve'), manualEc: read('manualEc')};
+    return {soc: window.automaticVehicle ? window.db.soc : read('soc'), reserve: read('reserve'), manualEc: read('manualEc')};
   }
 
   function preview(page) {
@@ -165,6 +166,16 @@
     page.querySelector('[data-r-output]').innerHTML = summary(state);
     page.querySelector('[data-r-comparison]').innerHTML = comparison(state);
   }
+
+  window.refreshRangeReading = previousReserve => {
+    const page = document.querySelector('.r-page');
+    const old = page.querySelector('[name="soc"]')?.closest('label');
+    if (old) old.outerHTML = automaticSOC();
+    const field = page.querySelector('[name="reserve"]');
+    if (field.valueAsNumber === previousReserve && field !== document.activeElement) field.value = window.db.reserve;
+    page.querySelector('[data-r-soc]').textContent = window.db.soc === null ? '—' : window.db.soc+'%';
+    preview(page);
+  };
 
   document.addEventListener('input', e => {
     if (e.target.closest('[data-r-form="settings"]')) preview(e.target.closest('.r-page'));
