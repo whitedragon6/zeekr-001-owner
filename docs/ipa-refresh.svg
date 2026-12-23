@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 588" width="720" height="588" role="img" aria-labelledby="title desc">
+  <title id="title">快捷指令里的每日续签示例</title>
+  <desc id="desc">选择通常连接 Wi-Fi 的时间，确保 LocalDevVPN 已连接，运行 SideStore 的 Refresh All Apps。隔天到 My Apps 检查两项有效期。</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1">
+      <stop stop-color="#e2edff"/><stop offset="1" stop-color="#e5f8f2"/>
+    </linearGradient>
+  </defs>
+  <rect width="720" height="588" rx="36" fill="url(#bg)"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif" fill="#142941">
+    <text x="38" y="60" font-size="34" font-weight="700">自动化 · 快捷指令</text>
+    <text x="680" y="58" text-anchor="end" font-size="23" fill="#415979">配置示意</text>
+    <rect x="32" y="90" width="656" height="374" rx="26" fill="white"/>
+    <path d="M90 151V405" stroke="#b5d3f5" stroke-width="5"/>
+    <g fill="white" stroke="#105ec8" stroke-width="5">
+      <circle cx="90" cy="153" r="13"/><circle cx="90" cy="277" r="13"/><circle cx="90" cy="401" r="13"/>
+    </g>
+    <g font-size="24" fill="#415979">
+      <text x="143" y="141">触发时间示例</text>
+      <text x="143" y="265">网络条件</text>
+      <text x="143" y="389">执行动作</text>
+    </g>
+    <g font-size="29" font-weight="600">
+      <text x="143" y="183">每天 20:00 · 立即运行</text>
+      <text x="143" y="307">Wi-Fi 和 LocalDevVPN 已连接</text>
+      <text x="143" y="431" fill="#105ec8">SideStore → Refresh All Apps</text>
+    </g>
+    <path d="M58 524l10 11 24-28" stroke="#126154" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="115" y="532" font-size="26" font-weight="600" fill="#14544b">隔天看 My Apps，两行天数都恢复才算成功</text>
+  </g>
+</svg>

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 664" width="720" height="664" role="img" aria-labelledby="title desc">
+  <title id="title">在 SideStore 导入和续签</title>
+  <desc id="desc">先点 SideStore 右侧天数刷新它自己，再点左上角加号选 IPA。以后点 Refresh All，分别检查两个应用的有效期。</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1">
+      <stop stop-color="#e2edff"/><stop offset="1" stop-color="#e5f8f2"/>
+    </linearGradient>
+  </defs>
+  <rect width="720" height="664" rx="36" fill="url(#bg)"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif" fill="#142941">
+    <text x="38" y="60" font-size="34" font-weight="700">手机续签 · SideStore</text>
+    <text x="680" y="58" text-anchor="end" font-size="23" fill="#415979">操作示意</text>
+    <rect x="32" y="90" width="656" height="328" rx="28" fill="#fff"/>
+    <path d="M60 192H660 M74 302H646" stroke="#e0e8f3" stroke-width="2"/>
+    <path d="M73 141h35m-17.5-17.5v35" stroke="#105ec8" stroke-width="5" stroke-linecap="round"/>
+    <text x="360" y="151" font-size="31" font-weight="700" text-anchor="middle">My Apps</text>
+    <text x="650" y="150" font-size="26" text-anchor="end" font-weight="600" fill="#105ec8">Refresh All</text>
+    <g font-weight="600" font-size="28">
+      <text x="76" y="257">SideStore</text>
+      <text x="76" y="367">极氪车主手记</text>
+    </g>
+    <g fill="#d6f7eb">
+      <rect x="500" y="216" width="152" height="62" rx="31"/><rect x="500" y="326" width="152" height="62" rx="31"/>
+    </g>
+    <g fill="#006647" text-anchor="middle" font-size="25" font-weight="700">
+      <text x="576" y="256">7 DAYS</text><text x="576" y="366">7 DAYS</text>
+    </g>
+    <g fill="#105ec8">
+      <circle cx="458" cy="247" r="22"/><circle cx="153" cy="141" r="22"/><circle cx="466" cy="141" r="22"/>
+      <circle cx="63" cy="474" r="22"/><circle cx="63" cy="539" r="22"/><circle cx="63" cy="604" r="22"/>
+    </g>
+    <g text-anchor="middle" fill="white" font-size="24" font-weight="700">
+      <text x="458" y="256">1</text><text x="153" y="150">2</text><text x="466" y="150">3</text>
+      <text x="63" y="483">1</text><text x="63" y="548">2</text><text x="63" y="613">3</text>
+    </g>
+    <g font-size="27" font-weight="500">
+      <text x="108" y="483">首次先点 SideStore 右侧天数，完成刷新</text>
+      <text x="108" y="548">点左上角加号，从「文件」选择 IPA</text>
+      <text x="108" y="613">续签点 Refresh All，核对两行剩余天数</text>
+    </g>
+  </g>
+</svg>
