@@ -1,0 +1,135 @@
+import SwiftUI
+
+struct PhoneSetup: View {
+    @ObservedObject var store: DriveStore
+    let spec: VehicleSpec?
+    let saved: (Bool) -> Void
+    @AppStorage("phone.bg.unavailable") private var backgroundUnavailable=false
+    @State private var mobile = ""
+    @State private var verification = ""
+    @State private var sent = false
+    @State private var confirmSMS = false
+    @State private var nextSMS = Date.distantPast
+    @State private var disconnect = false
+
+    private var validNumber: Bool {
+        mobile.range(of: #"^1[0-9]{10}$"#, options: .regularExpression) != nil
+    }
+    private var validCode: Bool {
+        verification.range(of: #"^[0-9]{4,8}$"#, options: .regularExpression) != nil
+    }
+
+    var body: some View {
+        if store.phoneLinked {
+            Section {
+                Label(store.phoneNeedsLogin ? "请重新登录原副账号" : "手机直连", systemImage: "iphone")
+                    .font(.headline)
+                SyncTimes(store: store)
+                if store.connected && !store.phoneNeedsLogin && store.phoneAvailable {
+                    Button("刷新车况") { Task { await store.refreshOwner() } }.disabled(store.syncing)
+                }
+            } header: { Text("同步状态") } footer: {
+                Text(backgroundUnavailable ? "系统未接受后台刷新，请检查后台 App 刷新设置。打开 App 时仍会检查。" : "后台刷新由 iOS 安排，可能漏记。可在快捷指令的个人自动化中添加「手机刷新车况」，按需补采。")
+            }
+        }
+        if !store.phoneAvailable {
+            Section { Text("此版本未包含手机直连组件。请使用支持直连的版本。") }
+        } else if !store.phoneLinked || store.phoneNeedsLogin {
+            if store.phoneChoices.isEmpty {
+                account
+            } else {
+                vehicles
+            }
+        }
+        if store.phoneLinked {
+            Section {
+                Button("断开手机直连", role: .destructive) { disconnect = true }.disabled(store.syncing)
+            } footer: { Text("移除这台手机上的登录会话，保留已同步的记录。") }
+            .confirmationDialog("断开这台手机的直连？", isPresented: $disconnect, titleVisibility: .visible) {
+                Button("断开直连", role: .destructive) {
+                    reset()
+                    Task { await store.unlinkPhone() }
+                }
+            }
+        }
+    }
+
+    private var account: some View {
+        Section {
+            Text("请使用获授权的极氪分享副账号。若 Mac 正在使用同一账号，请先暂停采集。非官方接入可能导致同号掉线或受限。")
+                .font(.subheadline)
+            if sent {
+                LabeledContent("已申请短信", value: "尾号 " + mobile.suffix(4))
+                SecureField("短信验证码", text: $verification)
+                    .textContentType(.oneTimeCode).keyboardType(.numberPad)
+                    .privacySensitive()
+                Button("登录并读取车况") {
+                    guard let spec, validCode else {return}
+                    let first = store.isDemo, code = verification
+                    verification = ""
+                    Task {
+                        if await store.loginPhone(code, spec: spec) { saved(first) }
+                    }
+                }.disabled(spec == nil || !validCode)
+                Button("更换号码") { reset() }
+            } else {
+                TextField("中国大陆手机号", text: $mobile)
+                    .keyboardType(.numberPad).textContentType(.telephoneNumber)
+                    .privacySensitive()
+            }
+            if store.syncing {
+                ProgressView("正在连接极氪服务")
+            } else {
+                TimelineView(.periodic(from: .now, by: 1)) { tick in
+                    let seconds = max(0, Int(ceil(nextSMS.timeIntervalSince(tick.date))))
+                    Button(seconds > 0 ? "\(seconds) 秒后可重新申请" : sent ? "重新申请一次短信" : "获取短信验证码") {
+                        confirmSMS = true
+                    }
+                    .disabled(!validNumber || spec == nil || seconds > 0)
+                }
+            }
+            if spec == nil {
+                Text("请先填写车型和标称电池容量。").font(.footnote).foregroundStyle(.secondary)
+            }
+        } header: { Text("极氪分享副账号") } footer: {
+            Text("手机直接读取极氪云端车况。会话仅保存在本机钥匙串，重启后首次解锁即可在锁屏时刷新。账号本身可能有车控权限，请勿使用主账号。短信仅在你确认后申请一次，不会自动重发。")
+        }
+        .disabled(store.syncing)
+        .confirmationDialog("向尾号 \(mobile.suffix(4)) 的副账号申请一次验证码？",
+                            isPresented: $confirmSMS, titleVisibility: .visible) {
+            Button("确认申请短信") {
+                guard validNumber, !store.syncing, Date() >= nextSMS else {return}
+                nextSMS = Date().addingTimeInterval(60)
+                verification = ""
+                let number = mobile
+                Task { sent = await store.sendPhoneSMS(number) }
+            }
+        }
+    }
+
+    private var vehicles: some View {
+        Section {
+            ForEach(Array(store.phoneChoices.enumerated()), id: \.offset) { index, suffix in
+                Button("车架号末六位  " + suffix) {
+                    guard let spec else {return}
+                    let first = store.isDemo
+                    Task {
+                        if await store.selectPhoneVehicle(index, spec: spec) { saved(first) }
+                    }
+                }.privacySensitive().disabled(spec == nil)
+            }
+            if store.syncing {ProgressView("正在读取车况")}
+            Button("取消选择") { reset() }
+        } header: { Text("选择要读取的车辆") } footer: {
+            Text("请与极氪 App 中的车辆核对。已有记录时，请选择原来的车辆。")
+        }
+        .disabled(store.syncing)
+    }
+
+    private func reset() {
+        mobile = ""
+        verification = ""
+        sent = false
+        store.cancelPhoneLogin()
+    }
+}

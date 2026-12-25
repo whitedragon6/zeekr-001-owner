@@ -12,6 +12,7 @@ import UniformTypeIdentifiers
 final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        PhoneRefresh.register()
         return true
     }
 
@@ -31,6 +32,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let url = connectionOptions.urlContexts.first?.url { screen.openPage(url) }
         self.window = window
         window.makeKeyAndVisible()
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        if let screen=window?.rootViewController as? VehicleController, screen.canRefreshInBackground {
+            PhoneRefresh.schedule()
+        }
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
@@ -55,6 +62,8 @@ private final class VehicleController: UIViewController, WKNavigationDelegate, W
     private var web: WKWebView!
 
     private let store = DriveStore()
+    private var reachability:PhoneReachability?
+    var canRefreshInBackground:Bool {store.phoneLinked && store.connected && !store.phoneNeedsLogin}
     private var cockpit: UIHostingController<Cockpit>!
     private var pendingPage: String?
     private var ready = false
@@ -148,6 +157,7 @@ private final class VehicleController: UIViewController, WKNavigationDelegate, W
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        reachability=PhoneReachability(store)
         NotificationCenter.default.addObserver(self, selector: #selector(captureUpdated(_:)),
             name: CaptureInbox.updated, object: nil)
         view.backgroundColor = .systemGroupedBackground

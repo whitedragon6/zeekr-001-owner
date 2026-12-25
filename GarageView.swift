@@ -315,8 +315,9 @@ struct GarageHero:View {
         .fullScreenCover(isPresented:$viewer){GarageViewer(angle:$position,background:$background)}
     }
     private var quickStamp:String {
-        guard !store.isDemo else {return "演示 · 连接 Mac"}
-        guard store.connected else {return store.automatic ? "同步已断开":"连接 Mac"}
+        guard !store.isDemo else {return "演示 · 连接车辆"}
+        if store.phoneNeedsLogin {return "重新登录"}
+        guard store.connected else {return store.automatic ? "同步已断开":"连接车辆"}
         if store.syncing {return "读取中"}
         if store.syncError != nil {return "同步异常"}
         guard let at=store.latest?.at else {return "等待上报"}
@@ -345,10 +346,10 @@ struct GarageHero:View {
             }.layoutPriority(1)
             if !store.isDemo {
                 Button {
-                    if store.connected {Task {await store.refreshOwner()}} else {sync()}
+                    if store.connected && !store.phoneNeedsLogin {Task {await store.refreshOwner()}} else {sync()}
                 } label:{
-                    Image(systemName:store.connected ? "arrow.clockwise":"icloud").frame(width:40,height:40).garageGlass()
-                }.disabled(store.syncing).accessibilityLabel(store.connected ? "读取最新快照":"连接 Mac")
+                    Image(systemName:store.connected && !store.phoneNeedsLogin ? "arrow.clockwise":"link").frame(width:40,height:40).garageGlass()
+                }.disabled(store.syncing).accessibilityLabel(store.connected && !store.phoneNeedsLogin ? "刷新车况":"连接车辆")
             }
         }
     }

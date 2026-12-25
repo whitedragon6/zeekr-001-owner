@@ -8,8 +8,12 @@ struct SyncTimes:View {
     var body:some View {
         if let car=store.latest,let batch=store.synced {
             LabeledContent("车辆上报",value:stamp(car.at))
-            LabeledContent("Mac 读取",value:stamp(car.checked))
-            LabeledContent("手机收到",value:stamp(batch.received))
+            if store.phoneHistory {
+                LabeledContent("手机直连读取",value:stamp(car.checked))
+            } else {
+                LabeledContent("Mac 读取",value:stamp(car.checked))
+                LabeledContent("手机收到",value:stamp(batch.received))
+            }
         }
         Text(store.syncHint).font(.footnote).foregroundStyle(.secondary)
     }
@@ -38,7 +42,7 @@ struct VehicleCenter: View {
                     LabeledContent("车内温度",value:store.isDemo ? Self.cabin:
                         (store.synced?.cabin.map{String(format:"%.1f °C",$0)} ?? "未提供"))
                 }
-                Text(store.isDemo ? "本页为虚构数据，连接自己的 Mac 后显示车况快照。" : "仅展示该次快照附带的读数，舱温测量时间可能更早。请以车辆和极氪 App 为准。")
+                Text(store.isDemo ? "本页使用演示数据，连接车辆后显示最近一次上报。" : "仅展示该次快照附带的读数，舱温测量时间可能更早。请以车辆和极氪 App 为准。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .refreshable {if !store.isDemo {await store.refreshOwner()}}

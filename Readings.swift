@@ -10,7 +10,7 @@ struct CarReading: Codable, Equatable, Sendable {
 
 enum VehicleLinkError: Error { case invalid, storage }
 
-// A stream belongs to a single Mac binding. Manual readings and demo fixtures
+// A stream belongs to a single source and vehicle. Manual readings and demo fixtures
 // never become automatic samples, including after restoring an older backup.
 struct SyncedVehicle: Codable {
     let vehicle: String

@@ -15,7 +15,14 @@ enum Deck: String, CaseIterable {
         }
     }
 }
+private struct PreviousSource: Codable {
+    let synced:SyncedVehicle
+    let ignored:Set<String>
+    let arrivals:ArrivalArchive?
+}
+
 private struct JournalFile: Codable {
+    var other:PreviousSource?
     var synced: SyncedVehicle?
     var readings = [CarReading]()
     var ignored = Set<String>()
@@ -49,66 +56,93 @@ struct VehicleSpec: Equatable {
     @Published private(set) var hasPair=false
     var automatic:Bool {record.synced != nil}
     var synced:SyncedVehicle? {record.synced}
+    @Published private(set) var phoneLinked=false
+    @Published private(set) var phoneNeedsLogin=false
+    @Published private(set) var phoneChoices=[String]()
+    let phoneAvailable=PhoneFeed.available
+    var phoneHistory:Bool {record.synced?.vehicle.hasPrefix("phone-")==true}
+    private var phoneLabel:String? {
+        if phoneHistory {return record.synced?.vehicle}
+        guard let other=record.other, other.synced.vehicle.hasPrefix("phone-") else {return nil}
+        return other.synced.vehicle
+    }
+    private let phoneFeed=PhoneFeed.shared
+
     var syncHint:String {
-        if syncing {return "正在读取加密快照"}
-        if let syncError {return syncError}
-        if !connected {return automatic ? "已断开，显示最后记录":"连接自己的 Mac"}
+        if let syncError,!syncing {return syncError}
+        if syncing {return phoneLinked ? "正在向极氪查询车况":"正在同步"}
+        if !connected {return automatic ? "已断开，显示最后记录":"连接车辆"}
         guard let car=latest else {return "等待首次上报"}
+        if phoneLinked {
+            if phoneNeedsLogin {return "登录已失效，请重新登录副账号"}
+            if stale {return "手机已查询，车辆暂无新上报"}
+            return "手机直连 · "+car.checked.formatted(date:.omitted,time:.standard)
+        }
         if Date().timeIntervalSince(car.checked)>1200 {return "Mac 读取较早，请检查采集和云盘"}
         if stale {return "Mac 已读取，车辆暂无新上报"}
         return "已同步 · "+car.at.formatted(date:.omitted,time:.shortened)
     }
 
-    private func storeBatch(_ batch:OwnerBatch) throws {
-        guard !isDemo,journalLoaded else {throw VehicleLinkError.storage}
-        if let previous=record.synced,previous.vehicle==batch.vehicle,previous.issued==batch.issued {
-            return
-        }
+    private func storeBatch(_ batch:OwnerBatch, switchSource:Bool=false) throws {
+        guard journalLoaded,UIApplication.shared.isProtectedDataAvailable else {throw VehicleLinkError.storage}
+        if let previous=record.synced,previous.vehicle==batch.vehicle,previous.issued==batch.issued {return}
         let old=record
-        record.synced=try SyncedVehicle(batch:batch,previous:record.synced,now:Date())
-        if old.synced==nil {record.ignored=[];record.arrivals=nil;picked=nil}
-        do {try persist()} catch {record=old;throw VehicleLinkError.storage}
+        do {
+            if switchSource {
+                let toPhone=batch.vehicle.hasPrefix("phone-")
+                let parked=record.other
+                let restore=parked?.synced.vehicle.hasPrefix("phone-")==toPhone
+                if (record.synced != nil && phoneHistory != toPhone) || (record.synced == nil && restore) {
+                    record.other=record.synced.map {PreviousSource(synced:$0,ignored:record.ignored,arrivals:record.arrivals)}
+                    record.synced=restore ? parked?.synced : nil
+                    record.ignored=restore ? (parked?.ignored ?? []) : []
+                    record.arrivals=restore ? parked?.arrivals : nil
+                }
+            }
+            let starting=record.synced==nil
+            record.synced=try SyncedVehicle(batch:batch,previous:record.synced,now:Date())
+            if starting {record.ignored=[];record.arrivals=nil}
+            try JSONEncoder().encode(record).write(to:cache,options:[.atomic,.completeFileProtection])
+        } catch {record=old;throw error}
+        if old.synced?.vehicle != batch.vehicle {picked=nil}
         UserDefaults.standard.set(true,forKey:"automaticVehicle")
         updateModel()
         updateWeb()
     }
 
+    private func attach(_ batch:OwnerBatch,spec:VehicleSpec) throws {
+        let old=record
+        do {
+            try prepareJournal()
+            try storeBatch(batch,switchSource:true)
+        } catch {
+            if isDemo {record=old; journalLoaded=false;photo=nil;updateModel();UserDefaults.standard.removeObject(forKey:"automaticVehicle")}
+            throw error
+        }
+        startPersonal()
+        saveVehicle(spec)
+        connected=true;pendingShot=false;lastError=nil;syncError=nil
+    }
+
     private func syncFailure(_ error:Error) {
-        syncError=(error as? OwnerFeed.Issue)?.errorDescription ?? "本机保存或读取失败，已保留原记录。请解锁后再试。"
+        if let issue=error as? PhoneIssue {
+            if issue == .auth {phoneNeedsLogin=true;connected=false;PhoneRefresh.cancel()}
+            syncError=issue.errorDescription
+        } else {
+            syncError=(error as? OwnerFeed.Issue)?.errorDescription ?? "本机保存或读取失败，已保留原记录。请解锁后再试。"
+        }
     }
 
     func connect(_ folder:URL,code:String,spec:VehicleSpec) async -> Bool {
-        guard !syncing else {return false}
+        guard !syncing,!phoneLinked else {return false}
         syncing=true;syncError=nil
         defer {syncing=false}
         do {
+            guard try await phoneFeed.snapshot()==nil else {throw PhoneIssue.busy}
             let batch=try await feed.pair(folder:folder,code:code)
-            do {
-                if isDemo {
-                    let demo=record
-                    do {
-                        try prepareJournal()
-                        let synced=try SyncedVehicle(batch:batch,previous:record.synced,now:Date())
-                        record.synced=synced
-                        try JSONEncoder().encode(record).write(to:cache,options:[.atomic,.completeFileProtection])
-                    } catch {
-                        record=demo; journalLoaded=false; photo=nil; updateModel()
-                        UserDefaults.standard.removeObject(forKey:"automaticVehicle")
-                        throw error
-                    }
-                    UserDefaults.standard.set(true,forKey:"automaticVehicle")
-                    updateModel()
-                    startPersonal()
-                } else {
-                    try prepareJournal()
-                    try storeBatch(batch)
-                }
-            } catch {
-                try await feed.unpair()
-                throw error
-            }
-            saveVehicle(spec)
-            connected=true;hasPair=true;pendingShot=false
+            do {try attach(batch,spec:spec)}
+            catch {try await feed.unpair();throw error}
+            hasPair=true
             return true
         } catch {
             hasPair=(try? await feed.isPaired()) ?? hasPair
@@ -117,23 +151,95 @@ struct VehicleSpec: Equatable {
         }
     }
 
-    func refreshOwner() async {
+    func sendPhoneSMS(_ number:String) async -> Bool {
+        guard !syncing,!hasPair,phoneAvailable else {return false}
+        syncing=true;syncError=nil;phoneChoices=[]
+        defer {syncing=false}
+        do {
+            guard try await !feed.isPaired() else {throw OwnerFeed.Issue.paired}
+            try await phoneFeed.sms(number)
+            return true
+        } catch {syncFailure(error);return false}
+    }
+
+    func loginPhone(_ code:String,spec:VehicleSpec) async -> Bool {
+        guard !syncing,!hasPair else {return false}
+        syncing=true;syncError=nil
+        defer {syncing=false}
+        do {
+            phoneChoices=try await phoneFeed.login(code)
+            if phoneChoices.count==1 {return try await finishPhone(0,spec:spec)}
+        } catch {syncFailure(error)}
+        return false
+    }
+
+    func selectPhoneVehicle(_ index:Int,spec:VehicleSpec) async -> Bool {
+        guard !syncing,!hasPair else {return false}
+        syncing=true;syncError=nil
+        defer {syncing=false}
+        do {return try await finishPhone(index,spec:spec)}
+        catch {syncFailure(error);return false}
+    }
+
+    private func finishPhone(_ index:Int,spec:VehicleSpec) async throws -> Bool {
+        if !isDemo {try prepareJournal()}
+        let state=try await phoneFeed.select(index,expected:phoneLabel)
+        do {try attach(state.batch(since:nil),spec:spec)}
+        catch {try await phoneFeed.confirm(false);throw error}
+        try await phoneFeed.confirm(true)
+        phoneChoices=[];phoneLinked=true;phoneNeedsLogin=false
+        PhoneRefresh.schedule()
+        return true
+    }
+
+    func cancelPhoneLogin() {
+        phoneChoices=[]
+        Task {await phoneFeed.cancelLogin()}
+    }
+
+    func unlinkPhone() async {
+        guard !syncing,phoneLinked else {return}
+        syncing=true;defer {syncing=false}
+        do {
+            try await phoneFeed.unlink()
+            PhoneRefresh.cancel()
+            phoneLinked=false;phoneNeedsLogin=false;phoneChoices=[];connected=false;syncError=nil
+        } catch {syncFailure(error)}
+    }
+
+    func refreshOwner(manual:Bool=true,networkReturned:Bool=false) async {
         guard !syncing else {return}
         syncing=true
         defer {syncing=false}
         do {
-            if !isDemo && !journalLoaded {
-                try prepareJournal()
-                lastError=nil
-            }
+            if !isDemo && !journalLoaded {try prepareJournal();lastError=nil}
             hasPair=try await feed.isPaired()
-            connected=hasPair && !isDemo && automatic
-            guard connected else {return}
-            let batch=try await feed.fetch()
-            try storeBatch(batch)
+            if !hasPair,let state=try await phoneFeed.snapshot() {
+                guard state.authorized && !isDemo && phoneHistory && phoneLabel==state.label else {
+                    phoneLinked=true;phoneNeedsLogin=false;connected=false
+                    PhoneRefresh.cancel()
+                    UserDefaults.standard.removeObject(forKey:PhoneState.receipt)
+                    syncError="本机记录和登录会话无法匹配。已暂停直连，请先断开后再登录。"
+                    return
+                }
+                phoneLinked=true;phoneNeedsLogin=state.needsLogin
+                connected = !phoneNeedsLogin
+                if let last=state.queue.last,last.point.checked > (latest?.checked ?? .distantPast) {
+                    try storeBatch(state.batch(since:latest?.at))
+                }
+                if state.needsLogin {throw PhoneIssue.auth}
+                if let next=try await phoneFeed.fetch(manual:manual,networkReturned:networkReturned) {
+                    try storeBatch(next.batch(since:latest?.at))
+                }
+            } else {
+                phoneLinked=false;phoneNeedsLogin=false
+                connected=hasPair && !isDemo && automatic && !phoneHistory
+                guard connected else {return}
+                try storeBatch(try await feed.fetch())
+            }
             syncError=nil
         } catch is CancellationError {return}
-        catch {syncFailure(error)}
+        catch {if !Task.isCancelled {syncFailure(error)}}
     }
 
     func unlinkOwner() async {
@@ -147,7 +253,7 @@ struct VehicleSpec: Equatable {
     }
 
     func forgetAutomaticHistory() {
-        guard !syncing,!hasPair,!connected,automatic,journalLoaded else {return}
+        guard !syncing,!hasPair,!connected,!phoneLinked,!phoneHistory,automatic,journalLoaded else {return}
         let old=record
         record.synced=nil
         record.ignored=[];record.arrivals=nil

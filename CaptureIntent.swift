@@ -154,7 +154,7 @@ struct ReadVehicleCapture: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         guard UserDefaults.standard.bool(forKey: "ownerMode") else {
-            return .result(dialog: "请先打开「极氪车主手记」连接自己的 Mac，开始自动同步。")
+            return .result(dialog: "请先打开「极氪车主手记」连接车辆，开始自动同步。")
         }
         guard !CaptureInbox.automatic else {
             return .result(dialog: "当前车况来自自动同步，不能用截图覆盖。请在「极氪车主手记」查看上报时间。")
@@ -184,6 +184,36 @@ struct ReadVehicleCapture: AppIntent {
             return .result(dialog: "请打开「极氪车主手记」核对。时分按北京时间今天推算，无法分辨昨天同一时间的截图。")
         } catch {
             return .result(dialog: "未能读取或暂存车况，请解锁手机后重试。")
+        }
+    }
+}
+
+struct RefreshOwnerVehicle: AppIntent {
+    static var title: LocalizedStringResource { "手机刷新车况" }
+    static var description: IntentDescription {
+        IntentDescription("使用已连接的分享副账号查询极氪云端上报，不发送车控指令。可用于个人自动化。")
+    }
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        do {
+            guard let previous=try await PhoneFeed.shared.snapshot(),previous.authorized else {
+                return .result(dialog:"请先在「极氪车主手记」中设置手机直连。")
+            }
+            guard let next=try await PhoneFeed.shared.fetch(manual:true),let last=next.queue.last else {
+                return .result(dialog:"当前没有可用的直连车况。")
+            }
+            if previous.queue.last?.checked == last.checked {
+                return .result(dialog:"刚刚已查询，已保留最近的车况。")
+            }
+            if previous.queue.last?.at == last.at {
+                return .result(dialog:"已查询，车辆暂无新上报。")
+            }
+            return .result(dialog:"已保存新的车辆上报。")
+        } catch PhoneIssue.auth {
+            return .result(dialog:"副账号登录已失效，请在 App 内重新登录。")
+        } catch PhoneIssue.limited {
+            return .result(dialog:"服务限频，请稍后再试。")
+        } catch {
+            return .result(dialog:"本次没有取得新车况，已保留原记录。")
         }
     }
 }

@@ -96,8 +96,8 @@ struct Cockpit: View {
         .task(id:foreground) {
             guard foreground else {return}
             while !Task.isCancelled {
-                await store.refreshOwner()
-                do {try await Task.sleep(for:.seconds(60))}catch {return}
+                await store.refreshOwner(manual:false)
+                do {try await Task.sleep(for:.seconds(store.phoneLinked ? 30 : 60))}catch {return}
             }
         }
         .fullScreenCover(isPresented:$showTelemetry){VehicleCenter(store:store)}
@@ -143,7 +143,7 @@ struct Cockpit: View {
                             HStack {
                                 Label("演示数据",systemImage:"play.circle")
                                 Spacer()
-                                Text("连接我的 Mac").fontWeight(.medium)
+                                Text("连接我的车").fontWeight(.medium)
                                 Image(systemName:"chevron.right")
                             }.font(.subheadline).padding(.horizontal,16).frame(height:44).liquid()
                         }.padding(.horizontal,inset).padding(.top,8)
@@ -184,7 +184,7 @@ struct Cockpit: View {
                                         Label("自动采集",systemImage:"chart.xyaxis.line").font(.headline)
                                         LabeledContent("不同上报",value:"\(store.journey.points.count) 次")
                                         LabeledContent("已观测里程",value:store.journey.observedKM.formatted(.number.precision(.fractionLength(0...1)))+" km")
-                                        Text("自配对后积累行驶样本。相邻上报间隔不超过 10 分钟，连续行驶至少 20 km 且电量下降至少 10 个百分点，才用于校准。不会把未观测的时间补成完整月报。").font(.footnote).foregroundStyle(.secondary)
+                                        Text("从首次同步开始积累行驶样本。相邻上报间隔不超过 10 分钟，连续行驶至少 20 km 且电量下降至少 10 个百分点，才用于校准。不会把未观测的时间补成完整月报。").font(.footnote).foregroundStyle(.secondary)
                                         Button("查看电量与里程"){store.section = .rides}
                                     }.slab()
                                 }
@@ -218,7 +218,7 @@ struct Cockpit: View {
                         RoutePane(panel:side,soc:car?.soc,rate:store.rate,basis:store.basis,km:$km,round:$round,reserve:$reserve,stale:store.stale,sourceTime:store.currentNote,demo:store.isDemo,capacity:store.capacity,capacityText:store.capacityText,openStations:{tool("stations")})
                         if side != .leading {
                             if !store.isDemo && !store.automatic {
-                                Label("尚未开启自动同步。请前往「更多 → 自动同步」连接 Mac。",systemImage:"info.circle").font(.footnote).foregroundStyle(.secondary).slab()
+                                Label("尚未开启自动同步。请前往「更多 → 自动同步」连接车辆。",systemImage:"info.circle").font(.footnote).foregroundStyle(.secondary).slab()
                             } else {
                                 ArrivalReview(journey:store.journey,km:km,round:round,reserve:reserve,rate:store.rate,
                                               archive:Binding(get:{store.arrivalLog},set:{store.saveArrival($0)}))
@@ -246,7 +246,7 @@ struct Cockpit: View {
                     appearance:{overlay = .appearance},sync:{overlay = .link},inspect:readings)
                 VStack(spacing:wide ? 11:14) {
                     if !store.isDemo && (!store.connected || store.syncError != nil) {
-                        action("icloud.slash","自动同步",store.syncHint){overlay = .link}.slab()
+                        action("exclamationmark.circle","自动同步",store.syncHint){overlay = .link}.slab()
                     }
                     HomeControls(relay:relay,store:store){showControls=true}
                     instruments(wide:wide)
@@ -284,7 +284,7 @@ struct Cockpit: View {
         return HStack(spacing:compact ? 6:9){
             quick("car.side","车况"){readings()}
             quick("chart.xyaxis.line","能耗"){store.section = .energy;jump(.history)}
-            quick("icloud","同步"){overlay = .link}
+            quick("arrow.triangle.2.circlepath","同步"){overlay = .link}
             quick("ev.charger.fill","充电站"){tool("stations")}
             quick("parkingsign","停车"){tool("parking")}
         }
@@ -400,7 +400,7 @@ struct Cockpit: View {
                 action("square.and.arrow.down","导入历史","月报、行程与文件"){reports()}
                 action("fan.fill","车辆控制","关联自己创建的快捷指令"){showControls=true}
                     .accessibilityIdentifier("more.controls")
-                action("icloud","自动同步",store.isDemo ? "连接我的 Mac":store.syncHint){overlay = .link}
+                action("arrow.triangle.2.circlepath","自动同步",store.isDemo ? "连接我的车":store.syncHint){overlay = .link}
                 action("photo.on.rectangle","爱车封面","在手机上选取照片"){overlay = .appearance}
                 action("waveform.path.ecg","个人续航",store.basis){overlay = .model}
                 separator
@@ -500,12 +500,28 @@ private struct VehicleSettings:View {
     @State private var removing=false
     @State private var clearHistory=false
     @State private var pickerFailed=false
+    @State private var phone=true
+    private var usesPhone:Bool {!store.hasPair && (store.phoneLinked || (phone && store.phoneAvailable))}
     private var spec:VehicleSpec? {VehicleSpec(name,kWh)}
     private var codeLength:Int {code.trimmingCharacters(in:.whitespacesAndNewlines).utf8.count}
 
     var body:some View {
         List {
-            if !store.connected && !store.hasPair {
+            if !store.hasPair && !store.phoneLinked && store.phoneAvailable {
+                Section {
+                    Picker("采集方式",selection:$phone){
+                        Text("手机直连").tag(true)
+                        Text("Mac 同步").tag(false)
+                    }.pickerStyle(.segmented).disabled(store.syncing)
+                } footer: {
+                    if store.automatic {
+                        Text("两种方式各自保留自动记录和复盘，共用月报、账本和车控关联。请始终选择同一辆车。")
+                    } else if phone {
+                        Text("用这台 iPhone 读取车况，无需电脑在线。后台更新时间由 iOS 安排。")
+                    }
+                }
+            }
+            if !usesPhone && !store.hasPair {
                 Section {
                     Label("车况由自己的 Mac 采集",systemImage:"macbook.and.iphone").font(.headline)
                     Text("先在 Mac 上运行下载包里的「Collector → 车主手记.command」。用已获授权的分享副账号登录，Mac 会把加密快照写到个人 iCloud 云盘。")
@@ -532,7 +548,10 @@ private struct VehicleSettings:View {
             } header: {Text("我的纯电车")} footer:{
                 Text("按实际配置填写。名称仅用于显示，不会切换车辆或快捷指令的目标。只连接与已有记录相同的车。")
             }
-            if store.hasPair {
+            .disabled(store.syncing)
+            if usesPhone {
+                PhoneSetup(store:store,spec:spec,saved:saved)
+            } else if store.hasPair {
                 if store.connected {
                     Section {
                         SyncTimes(store:store)
@@ -541,7 +560,7 @@ private struct VehicleSettings:View {
                 }
                 Section {
                     Button("断开同步",role:.destructive){removing=true}.disabled(store.syncing)
-                } footer:{Text("移除手机上的目录授权与密钥，保留已同步记录。Mac 仍会继续采集。重配时请使用原账号的同一采集服务。")}
+                } footer:{Text("断开后保留已同步记录。若要切换手机直连，请先暂停 Mac 采集，再断开此处同步，避免同号登录互相影响。")}
             } else {
                 Section {
                     SecureField("粘贴 Mac 显示的配对码",text:$code)
@@ -560,20 +579,28 @@ private struct VehicleSettings:View {
                     Text("在 iCloud 云盘中选择「车主手记同步」文件夹。请勿选择云盘根目录。验证成功后自动退出演示，以后打开 App 即可同步。")
                 }
             }
-            if store.automatic && !store.hasPair && !store.connected {
+            if store.automatic && !usesPhone && !store.phoneHistory && !store.phoneLinked && !store.hasPair && !store.connected {
                 Section {
                     Button("清除本机自动记录",role:.destructive){clearHistory=true}.disabled(store.syncing)
                 } footer:{
                     Text("仅在 Mac 已删除旧绑定并重新创建时使用。会移除手机内自动采集的历史、区间选择与到达复盘。单纯更换配对码无需清除。")
                 }
             }
-            if let error=store.syncError ?? store.lastError {
+            if let error=store.syncError ?? store.lastError, !(store.phoneLinked && store.syncError != nil) {
                 Section {Text(error).foregroundStyle(.orange)}
             }
         }
         .onAppear {
             if !store.isDemo {name=store.vehicle.model;kWh=store.capacityText}
         }
+        .onChange(of:phone){_,_ in
+            code="";pickerFailed=false
+            store.cancelPhoneLogin()
+        }
+        .onDisappear {
+            if usesPhone {store.cancelPhoneLogin()}
+        }
+        .scrollDismissesKeyboard(.interactively)
         .interactiveDismissDisabled(store.syncing)
         .confirmationDialog("断开这台手机的自动同步？",isPresented:$removing,titleVisibility:.visible){
             Button("断开同步",role:.destructive){Task{await store.unlinkOwner()}}

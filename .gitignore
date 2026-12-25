@@ -22,3 +22,5 @@ __pycache__/
 *.pyc
 owner-feed.json
 running.lock
+Runtime/vendor/
+Runtime/artifacts/

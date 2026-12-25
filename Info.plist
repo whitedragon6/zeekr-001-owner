@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+    <array><string>io.github.whitedragon6.owner001.refresh</string></array>
+    <key>UIBackgroundModes</key>
+    <array><string>fetch</string></array>
     <key>NSFaceIDUsageDescription</key><string>运行车辆解锁快捷指令前验证机主身份。</string>
     <key>CFBundleDevelopmentRegion</key><string>$(DEVELOPMENT_LANGUAGE)</string>
     <key>CFBundleDisplayName</key><string>极氪车主手记</string>
