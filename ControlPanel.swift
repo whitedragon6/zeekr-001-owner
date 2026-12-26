@@ -249,7 +249,7 @@ private extension CarAction {
         checking=Task { [weak self,weak store] in
             guard let self,let store,!Task.isCancelled,self.run?.id==flight.id,
                   store.synced?.vehicle==vehicle,store.connected,store.phoneLinked,!store.isDemo else {return}
-            await store.refreshAfterControl()
+            await store.refreshAfterControl(started:flight.started)
             if !Task.isCancelled,self.run?.id==flight.id {self.recordObservation(store)}
         }
     }
@@ -727,7 +727,7 @@ struct ControlPanel: View {
             title("充电","bolt.car.fill")
             if let latest=store.latest {
                 HStack(alignment:.firstTextBaseline){
-                    Text("\(Int(latest.soc))%").font(.system(size:31,weight:.medium,design:.rounded))
+                    Text(latest.batteryText).font(.system(size:31,weight:.medium,design:.rounded))
                     Spacer()
                     Text(store.currentNote).font(.caption).foregroundStyle(store.stale ? Color.orange:Color.secondary)
                 }

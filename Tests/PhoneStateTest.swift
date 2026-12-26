@@ -11,6 +11,10 @@ final class PhoneExchange: @unchecked Sendable {
     static func main() throws {
         let now=Date(timeIntervalSince1970:1_800_000_000)
         let time:Int64=1_800_000_000_000
+        for (charge,text) in [(64.5,"64.5%"),(76.0,"76%"),(0.0,"0%"),(100.0,"100%")] {
+            let reading=CarReading(at:now,checked:now,soc:charge,range:nil,odometer:nil)
+            precondition(reading.soc==charge && reading.batteryText.replacingOccurrences(of:",",with:".")==text)
+        }
         var state=PhoneState(vin:"synthetic",session:[:])
         let first=PhoneSample(at:time-8000,checked:time-5000,battery_pct:71,range_km:340,
                               odometer_km:9000,tyres_kpa:[210,218,220,228],cabin_c:20)
@@ -33,6 +37,9 @@ final class PhoneExchange: @unchecked Sendable {
         precondition(!state.ready(at:now.addingTimeInterval(7),manual:true))
         precondition(state.ready(at:now.addingTimeInterval(8),manual:true))
         precondition(!state.ready(at:now.addingTimeInterval(24),manual:false))
+        precondition(PhoneState.controlDelay(last:now,now:now.addingTimeInterval(2))==6)
+        precondition(PhoneState.controlDelay(last:now,now:now.addingTimeInterval(10))==0)
+        precondition(PhoneState.controlDelay(last:now,now:now.addingTimeInterval(-100))==8)
         state.fail(.network,now:now)
         precondition(!state.ready(at:now,manual:true) && state.ready(at:now,manual:false,networkReturned:true))
         state.fail(.limited,now:now)

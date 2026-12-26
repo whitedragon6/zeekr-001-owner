@@ -28,7 +28,7 @@ struct DuoPartPanel:View {
         switch part {
         case .tyres:
             return positions.indices.map { i in
-                (positions[i],signals.tyres[i].map {String(format:"%.0f kPa",$0)} ?? "未提供")
+                (positions[i],signals.tyres[i].map {String(Int($0.rounded()))+" kPa"} ?? "未提供")
             }
         case .windows:
             return positions.indices.map { i in
@@ -91,7 +91,7 @@ struct DuoChargeCard:View {
                 Label(signals.isCharging ? "充电中":"已接充电枪",systemImage:"bolt.fill")
                     .foregroundStyle(.teal).font(.headline)
                 Spacer()
-                Text(points.last.map{String(format:"%.0f%%",$0.soc)} ?? "—").font(.title2.bold())
+                Text(points.last?.batteryText ?? "—").font(.title2.bold())
             }
             if signals.isCharging {
                 LabeledContent("估算功率",value:signals.powerKW.map{String(format:"%.1f kW",$0)} ?? "未提供")
@@ -109,7 +109,7 @@ struct DuoChargeCard:View {
                     Text("近 2 小时电量")
                     Spacer()
                     if let first=rows.first,let last=rows.last {
-                        Text(String(format:"%.0f%% → %.0f%%",first.soc,last.soc)).monospacedDigit()
+                        Text(first.batteryText+" → "+last.batteryText).monospacedDigit()
                     }
                 }.font(.footnote).foregroundStyle(.secondary)
             } else {Text("再收到一份上报后显示电量变化").font(.caption).foregroundStyle(.secondary)}

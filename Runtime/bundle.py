@@ -19,4 +19,12 @@ if target.exists():
 target.mkdir()
 shutil.copy2(root/'Runtime/phone_client.py',target)
 shutil.copy2(root/'Collector/LICENSE.zeekr-ha-integration.txt',target)
-shutil.copytree(setup_source.PACKAGE,target/setup_source.PACKAGE.name)
+# The developer cache is owner-only. The signed bundle must also be readable
+# after installation under a different system user. Copy only verified sources.
+package = target / setup_source.PACKAGE.name
+package.mkdir()
+for name in setup_source.HASHES:
+    shutil.copyfile(setup_source.PACKAGE/name,package/name)
+for item in [target, *target.rglob('*')]:
+    item.chmod(0o755 if item.is_dir() else 0o644)
+setup_source.verify(package)

@@ -6,6 +6,10 @@ struct CarReading: Codable, Equatable, Sendable {
     let soc: Double
     let range: Double?
     let odometer: Double?
+
+    // Keep one display rule across both screens, the charge card and VoiceOver.
+    // All driving and range calculations still use the original measurement.
+    var batteryText:String {soc.formatted(.number.precision(.fractionLength(0...1)))+"%"}
 }
 
 enum VehicleLinkError: Error { case invalid, storage }

@@ -195,7 +195,7 @@ struct VehicleSpec: Equatable {
         catch {try await phoneFeed.confirm(false);throw error}
         try await phoneFeed.confirm(true)
         phoneChoices=[];phoneLinked=true;phoneNeedsLogin=false
-        phoneChecked=latest?.checked;phoneDurationMS=nil;phoneRetryAt=nil;phoneUnchanged=false;retryOnReconnect=false
+        phoneChecked=latest?.checked;phoneDurationMS=state.lastDurationMS;phoneRetryAt=nil;phoneUnchanged=false;retryOnReconnect=false
         PhoneRefresh.schedule()
         return true
     }
@@ -240,7 +240,7 @@ struct VehicleSpec: Equatable {
         }
     }
 
-    func refreshAfterControl() async {
+    func refreshAfterControl(started:Date) async {
         guard !isDemo,phoneLinked,connected,!phoneNeedsLogin,let id=synced?.vehicle else {return}
         // A foreground check might still be finalising. Wait for it, then
         // reuse its result through the same cooldown and one-flight gate.
@@ -248,6 +248,12 @@ struct VehicleSpec: Equatable {
             do {try await Task.sleep(for:.milliseconds(100))} catch {return}
         }
         guard !syncing,id==synced?.vehicle,phoneLinked,connected,!phoneNeedsLogin,
+              UIApplication.shared.applicationState == .active else {return}
+        if let checked=phoneChecked,checked<=started {
+            let wait=PhoneState.controlDelay(last:checked,now:Date())
+            if wait>0 {do {try await Task.sleep(for:.seconds(wait))} catch {return}}
+        }
+        guard !Task.isCancelled,!syncing,id==synced?.vehicle,phoneLinked,connected,!phoneNeedsLogin,
               UIApplication.shared.applicationState == .active else {return}
         await refreshOwner(manual:true)
     }
@@ -273,7 +279,7 @@ struct VehicleSpec: Equatable {
                     retryOnReconnect=false
                     PhoneRefresh.cancel()
                     UserDefaults.standard.removeObject(forKey:PhoneState.receipt)
-                    syncError="本机记录和登录会话无法匹配。已暂停直连，请先断开后再登录。"
+                    syncError="安装或车辆记录与原会话不匹配，已暂停自动查询。"
                     return
                 }
                 phoneLinked=true;phoneNeedsLogin=state.needsLogin

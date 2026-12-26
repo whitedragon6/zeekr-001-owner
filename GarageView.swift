@@ -522,7 +522,7 @@ struct GarageHero:View {
             VStack(alignment:.trailing,spacing:4){
                 HStack(alignment:.firstTextBaseline,spacing:5) {
                     Text("电量").font(.caption.weight(.medium))
-                    Text(car.map{String(Int($0.soc.rounded()))+"%"} ?? "—").font(.system(size:26,weight:.semibold,design:.rounded))
+                    Text(car?.batteryText ?? "—").font(.system(size:26,weight:.semibold,design:.rounded))
                 }
                 HStack(spacing:2){
                     ForEach(0..<20,id:\.self){v in

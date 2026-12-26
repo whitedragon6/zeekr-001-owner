@@ -21,6 +21,7 @@ struct PhoneSetup: View {
         verification.range(of: #"^[0-9]{4,8}$"#, options: .regularExpression) != nil
     }
 
+    private var paused:Bool {store.phoneLinked && !store.connected && !store.phoneNeedsLogin}
     var body: some View {
         if store.phoneLinked {
             Section {
@@ -49,10 +50,12 @@ struct PhoneSetup: View {
         }
         if store.phoneLinked {
             Section {
-                Button("断开手机直连", role: .destructive) { disconnect = true }.disabled(store.syncing)
-            } footer: { Text("移除这台手机上的登录会话，保留已同步的记录。") }
-            .confirmationDialog("断开这台手机的直连？", isPresented: $disconnect, titleVisibility: .visible) {
-                Button("断开直连", role: .destructive) {
+                Button(paused ? "清除旧会话并重新登录":"断开手机直连", role: .destructive) { disconnect = true }.disabled(store.syncing)
+            } footer: {
+                Text(paused ? "当前安装无法核对旧会话。确认清除后回到登录页，不会自动发短信。已保存的历史不会删除。":"移除这台手机上的登录会话，保留已同步的记录。")
+            }
+            .confirmationDialog(paused ? "清除本机的旧登录会话？":"断开这台手机的直连？", isPresented: $disconnect, titleVisibility: .visible) {
+                Button(paused ? "清除旧会话":"断开直连", role: .destructive) {
                     reset()
                     Task { await store.unlinkPhone() }
                 }

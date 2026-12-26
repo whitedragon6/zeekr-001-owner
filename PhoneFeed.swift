@@ -103,12 +103,18 @@ struct PhoneState: Codable, Sendable {
         let serverWait=Double(min(86400,max(0,serverDelay ?? 0)))
         retryAfter=now.addingTimeInterval(max(delay,serverWait))
     }
+    static let manualSpacing:TimeInterval=8
+    static func controlDelay(last:Date,now:Date)->TimeInterval {
+        // A fresh pre-command sample cannot confirm the command. Defer one read
+        // until the normal manual rate window opens, without resending the action.
+        min(manualSpacing,max(0,manualSpacing-now.timeIntervalSince(last)))
+    }
     func ready(at now:Date,manual:Bool,networkReturned:Bool=false)->Bool {
         if needsLogin {return false}
         if lastFailure == .network && networkReturned {return true}
         if lastFailure != nil {return now>=retryAfter}
         guard let newest=queue.last else {return true}
-        return now.timeIntervalSince(newest.point.checked) >= (manual ? 8 : 25)
+        return now.timeIntervalSince(newest.point.checked) >= (manual ? Self.manualSpacing : 25)
     }
 }
 
@@ -256,7 +262,9 @@ actor PhoneFeed {
         guard (expected==nil || expected==next.label),old==nil || old?.vin==next.vin else {throw PhoneIssue.different}
         let id=loginID
         working=true;defer {working=false}
+        let started=ProcessInfo.processInfo.systemUptime
         let reply=try await request(["op":"read","session":tokens,"vin":next.vin])
+        next.lastDurationMS=Int(max(0,ProcessInfo.processInfo.systemUptime-started)*1000)
         try Task.checkCancellation()
         guard id==loginID else {throw CancellationError()}
         if let session=reply.session {choice=(session,vins);next.session=session}

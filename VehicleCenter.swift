@@ -48,7 +48,7 @@ struct VehicleCenter: View {
     static let cabin="21.5 °C"
     private func pressures(_ index:Int)->String {
         guard let tyres=store.synced?.tyres, tyres.count==4 else {return "未提供"}
-        return String(format:"%.0f / %.0f kPa",tyres[index],tyres[index+1])
+        return "\(Int(tyres[index].rounded())) / \(Int(tyres[index+1].rounded())) kPa"
     }
 
     var body: some View {

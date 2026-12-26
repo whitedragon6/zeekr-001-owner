@@ -1,8 +1,8 @@
-# 极氪车主手记 · v1.4.0 Duo 试用版（构建 6）
+# 极氪车主手记 · v1.4.0 Duo Beta 2（构建 7）
 
 车主自制的非官方 iPhone 用车助手。用获授权的分享副账号登录，直接查询极氪云端的最新车况。**日常采集无需 Mac 在线**，也可以继续使用原有的 Mac 和 iCloud 同步。
 
-[**下载 1.4.0 未签名 IPA**](https://github.com/whitedragon6/zeekr-owner-journal/releases/download/v1.4.0-beta.1/ZeekrOwnerJournal-1.4.0-duo-unsigned.ipa) · [**安装与续签图解**](docs/ipa.md) · [源码 ZIP](https://github.com/whitedragon6/zeekr-owner-journal/archive/refs/tags/v1.4.0-beta.1.zip) · [发布说明](https://github.com/whitedragon6/zeekr-owner-journal/releases/tag/v1.4.0-beta.1)
+[**下载 1.4.0 Beta 2 未签名 IPA**](https://github.com/whitedragon6/zeekr-owner-journal/releases/download/v1.4.0-beta.2/ZeekrOwnerJournal-1.4.0-beta.2-unsigned.ipa) · [**安装与续签图解**](docs/ipa.md) · [源码 ZIP](https://github.com/whitedragon6/zeekr-owner-journal/archive/refs/tags/v1.4.0-beta.2.zip) · [发布说明](https://github.com/whitedragon6/zeekr-owner-journal/releases/tag/v1.4.0-beta.2)
 
 [手机直连设置](#手机直连) · [Xcode 编译](#安装到-iphone) · [Mac 同步](#连接自己的-mac) · [保留的 1.2.0 版](https://github.com/whitedragon6/zeekr-owner-journal/releases/tag/v1.2.0)
 
@@ -52,12 +52,14 @@
 
 **用 Mac 和 Xcode 编译源码**
 
-1. 在 Apple 芯片 Mac 上解压[本版完整源码](https://github.com/whitedragon6/zeekr-owner-journal/archive/refs/tags/v1.4.0-beta.1.zip)，在项目根目录运行 `python3 -B Runtime/prepare.py` 一次，联网下载并校验固定版本的客户端和运行库。后续构建离线打包，不会要求极氪账户。用支持手机系统版本的 Xcode 打开 `Xingzhi001.xcodeproj`。目标系统为 iOS 17 及以上，Duo 布局使用 iOS 27.1 的分区 API，编译请用带 iOS 27.1 或更新 SDK 的 Xcode，当前使用 Xcode 27.3 验证。只看演示可选择 iPhone 模拟器，按 `⌘R`。
+1. 在 Apple 芯片 Mac 上解压[本版完整源码](https://github.com/whitedragon6/zeekr-owner-journal/archive/refs/tags/v1.4.0-beta.2.zip)，在项目根目录运行 `python3 -B Runtime/prepare.py` 一次，联网下载并校验固定版本的客户端和运行库。后续构建离线打包，不会要求极氪账户。用支持手机系统版本的 Xcode 打开 `Xingzhi001.xcodeproj`。目标系统为 iOS 17 及以上，Duo 布局使用 iOS 27.1 的分区 API，编译请用带 iOS 27.1 或更新 SDK 的 Xcode，当前使用 Xcode 27.3 验证。只看演示可选择 iPhone 模拟器，按 `⌘R`。
 2. 真机安装时，用数据线连接并解锁 iPhone，按提示信任 Mac。在 Xcode → Settings → Apple Accounts 登录自己的 Apple 账户。
 3. 点蓝色工程图标 → TARGETS → `Xingzhi001` → Signing & Capabilities，勾选 Automatically manage signing，Team 选自己的 Personal Team，Bundle Identifier 改成自己唯一的标识。选择这台 iPhone，按 `⌘R`。根据提示[开启开发者模式](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)，只信任自己构建的应用。
 4. [免费个人团队的描述文件有效期为 7 天](https://developer.apple.com/cn/help/account/basics/about-your-developer-account/)。到期或从旧版升级时，先备份，保持同一 Apple 账户、团队和 Bundle Identifier，重新构建覆盖安装。别先卸载。
 
 ## 手机直连
+
+**重装后提示「直连已暂停」**　打开「更多 → 自动同步」，核对提示后选「清除旧会话并重新登录」。只有再次确认才会移除本机旧授权，已保存的历史会保留。重新安装 App 前请先备份，已经随系统卸载删除的资料无法靠清除会话恢复。
 
 **刷新与记录**　首页「已查」表示最近一次查询成功，旁边的时间仍是车端上报时间。相同上报不会重复写入历史。若同一上报暂时少了续航、里程、胎压或舱温，本机会保留此前读到的值。下一次新上报缺失的字段不沿用旧值。验证短信只在你确认后申请，60 秒冷却不会因关闭界面而重置。
 
@@ -80,7 +82,7 @@
 
 <img src="docs/start.png" width="245" align="right" alt="自动同步设置，填写车型、标称电池容量和配对码，再选择同步文件夹">
 
-1. 如果只下载了 IPA，先在 Mac 上[下载本版源码 ZIP 并解压](https://github.com/whitedragon6/zeekr-owner-journal/archive/refs/tags/v1.4.0-beta.1.zip)。两台设备用同一 Apple 账户[开启 iCloud 云盘](https://support.apple.com/zh-cn/118443)。Mac 还需要 Python 3.11 或更新版本。
+1. 如果只下载了 IPA，先在 Mac 上[下载本版源码 ZIP 并解压](https://github.com/whitedragon6/zeekr-owner-journal/archive/refs/tags/v1.4.0-beta.2.zip)。两台设备用同一 Apple 账户[开启 iCloud 云盘](https://support.apple.com/zh-cn/118443)。Mac 还需要 Python 3.11 或更新版本。
 2. 在 Mac 双击 `Collector/车主手记.command`，选 **1 安装或更新并配对**，按提示验证分享副账号。等首份快照写好，复制终端里的 **43 位配对码**。它是解密密钥，别截图或转发。[Mac 安装详解](Collector/README.md#首次安装)
 3. 在 iPhone 点首页「演示 · 连接车辆」或「更多 → 自动同步」，选择「Mac 同步」。填车型和本车标称电池容量，单位为 kWh，支持 10–250、最多两位小数。把配对码粘贴到保密输入框，别填短信验证码。
 4. 点「选择同步文件夹并配对」，在「文件」中选 **iCloud 云盘 → 车主手记同步** 这个文件夹。不要选云盘根目录或单个 JSON 文件。校验并保存成功后自动退出演示，保留车库外观。

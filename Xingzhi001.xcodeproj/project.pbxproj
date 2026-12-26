@@ -317,7 +317,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
                 ARCHS = arm64;
                 SWIFT_OBJC_BRIDGING_HEADER = "Runtime/PhoneTransport.h";
                 ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -345,7 +345,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
                 ARCHS = arm64;
                 SWIFT_OBJC_BRIDGING_HEADER = "Runtime/PhoneTransport.h";
                 ENABLE_USER_SCRIPT_SANDBOXING = NO;

@@ -218,12 +218,12 @@ struct Cockpit: View {
                 Text("km 表显").font(.footnote.weight(.medium))
             }
             VStack(alignment:.trailing,spacing:5){
-                Text(car.map{String(format:"%.0f%%",$0.soc)} ?? "—").numberStyle(23,.semibold)
+                Text(car?.batteryText ?? "—").numberStyle(23,.semibold)
                 if let soc=car?.soc {
                     ProgressView(value:min(1,max(0,soc/100))).tint(night ? .mint:.teal)
                         .frame(width:77)
                 }
-            }.accessibilityLabel("剩余电量").accessibilityValue(car.map{String(format:"%.0f%%",$0.soc)} ?? "未提供")
+            }.accessibilityLabel("剩余电量").accessibilityValue(car?.batteryText ?? "未提供")
         }.lineLimit(1).minimumScaleFactor(0.76)
     }
     private var sceneTools:some View {
@@ -612,7 +612,7 @@ struct Cockpit: View {
                 }
                 if rows.count>1,let first=rows.first,let last=rows.last,rows.allSatisfy({$0.soc==first.soc}) {
                     HStack(alignment:.firstTextBaseline){
-                        Text("\(Int(first.soc))%").numberStyle(31,.semibold).foregroundStyle(blue)
+                        Text(first.batteryText).numberStyle(31,.semibold).foregroundStyle(blue)
                         Text("读数稳定").font(.subheadline).foregroundStyle(.secondary)
                     }
                     HStack {
@@ -629,7 +629,7 @@ struct Cockpit: View {
                             .foregroundStyle(blue).lineStyle(StrokeStyle(lineWidth:2.4,lineCap:.round)).symbol(.circle).symbolSize(7)
                     }.chartYScale(domain:low...high).chartXAxis(.hidden).chartYAxis(.hidden).frame(height:54)
                     if let first=rows.first,let last=rows.last{
-                        HStack{Text(first.at,style:.time); Text("\(Int(first.soc))%"); Spacer(); Text("\(Int(last.soc))%");Text(last.at,style:.time)}.font(.caption2).foregroundStyle(.secondary)
+                        HStack{Text(first.at,style:.time); Text(first.batteryText); Spacer(); Text(last.batteryText);Text(last.at,style:.time)}.font(.caption2).foregroundStyle(.secondary)
                     }
                 }else{
                     Text("收到下一条记录后显示变化").font(.subheadline).foregroundStyle(.secondary)
