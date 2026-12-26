@@ -9,13 +9,34 @@ struct SyncTimes:View {
         if let car=store.latest,let batch=store.synced {
             LabeledContent("车辆上报",value:stamp(car.at))
             if store.phoneHistory {
-                LabeledContent("手机直连读取",value:stamp(car.checked))
+                LabeledContent("手机上次查询成功",value:stamp(store.phoneChecked ?? car.checked))
+                if let duration=store.phoneDurationMS {
+                    LabeledContent("上次直连耗时",value:duration<1000 ? "\(duration) ms":String(format:"%.1f 秒",Double(duration)/1000))
+                }
+                if let last=PhoneRefresh.lastCompleted {LabeledContent("后台上次检查",value:stamp(last))}
             } else {
                 LabeledContent("Mac 读取",value:stamp(car.checked))
                 LabeledContent("手机收到",value:stamp(batch.received))
             }
         }
-        Text(store.syncHint).font(.footnote).foregroundStyle(.secondary)
+        if let error = store.syncError {
+            Label(error, systemImage:"exclamationmark.circle").font(.footnote).foregroundStyle(.orange)
+        } else {
+            Text(store.syncHint).font(.footnote).foregroundStyle(.secondary)
+        }
+        if store.phoneLinked && store.connected && !store.phoneNeedsLogin && store.phoneAvailable {
+            if !store.syncing, let retry = store.phoneRetryAt, retry > .now {
+                TimelineView(.periodic(from:.now,by:1)) { tick in
+                    if retry > tick.date {
+                        let seconds = Int(ceil(retry.timeIntervalSince(tick.date)))
+                        Label("\(seconds) 秒后可重试",systemImage:"clock").monospacedDigit().foregroundStyle(.secondary)
+                    } else {refresh}
+                }
+            } else {refresh}
+        }
+    }
+    private var refresh:some View {
+        Button("刷新车况"){Task{await store.refreshOwner()}}.disabled(store.syncing)
     }
 }
 

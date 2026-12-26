@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D47100000000000000000005 /* DuoPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = D47100000000000000000004 /* DuoPanels.swift */; };
+		D47100000000000000000003 /* DuoSignals.swift in Sources */ = {isa = PBXBuildFile; fileRef = D47100000000000000000002 /* DuoSignals.swift */; };
+		D47100000000000000000001 /* DuoWeather.swift in Sources */ = {isa = PBXBuildFile; fileRef = D47100000000000000000000 /* DuoWeather.swift */; };
 		B14300000000000000000009 /* Runtime/PythonBootstrap.m in Sources */ = {isa = PBXBuildFile; fileRef = B14300000000000000000008 /* Runtime/PythonBootstrap.m */; };
 		B14300000000000000000007 /* Runtime/PhoneTransport.m in Sources */ = {isa = PBXBuildFile; fileRef = B14300000000000000000006 /* Runtime/PhoneTransport.m */; };
 		B14300000000000000000005 /* PhoneRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = B14300000000000000000004 /* PhoneRefresh.swift */; };
@@ -45,6 +48,9 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		D47100000000000000000004 /* DuoPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoPanels.swift; sourceTree = "<group>"; };
+		D47100000000000000000002 /* DuoSignals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoSignals.swift; sourceTree = "<group>"; };
+		D47100000000000000000000 /* DuoWeather.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoWeather.swift; sourceTree = "<group>"; };
 		B14300000000000000000008 /* Runtime/PythonBootstrap.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "Runtime/PythonBootstrap.m"; sourceTree = "<group>"; };
 		B14300000000000000000006 /* Runtime/PhoneTransport.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "Runtime/PhoneTransport.m"; sourceTree = "<group>"; };
 		B14300000000000000000004 /* PhoneRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PhoneRefresh.swift"; sourceTree = "<group>"; };
@@ -99,6 +105,9 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000009 /* App.swift */,
+				D47100000000000000000004 /* DuoPanels.swift */,
+				D47100000000000000000002 /* DuoSignals.swift */,
+				D47100000000000000000000 /* DuoWeather.swift */,
 				B14300000000000000000008 /* Runtime/PythonBootstrap.m */,
 				B14300000000000000000006 /* Runtime/PhoneTransport.m */,
 				B14300000000000000000004 /* PhoneRefresh.swift */,
@@ -235,6 +244,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1000000000000000000000D /* App.swift in Sources */,
+				D47100000000000000000005 /* DuoPanels.swift in Sources */,
+				D47100000000000000000003 /* DuoSignals.swift in Sources */,
+				D47100000000000000000001 /* DuoWeather.swift in Sources */,
 				B14300000000000000000009 /* Runtime/PythonBootstrap.m in Sources */,
 				B14300000000000000000007 /* Runtime/PhoneTransport.m in Sources */,
 				B14300000000000000000005 /* PhoneRefresh.swift in Sources */,
@@ -305,7 +317,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 6;
                 ARCHS = arm64;
                 SWIFT_OBJC_BRIDGING_HEADER = "Runtime/PhoneTransport.h";
                 ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -318,7 +330,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.3.0;
+				MARKETING_VERSION = 1.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.whitedragon6.owner001;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -333,7 +345,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 6;
                 ARCHS = arm64;
                 SWIFT_OBJC_BRIDGING_HEADER = "Runtime/PhoneTransport.h";
                 ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -346,7 +358,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.3.0;
+				MARKETING_VERSION = 1.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.whitedragon6.owner001;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

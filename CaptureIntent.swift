@@ -201,6 +201,9 @@ struct RefreshOwnerVehicle: AppIntent {
             guard let next=try await PhoneFeed.shared.fetch(manual:true),let last=next.queue.last else {
                 return .result(dialog:"当前没有可用的直连车况。")
             }
+            if previous.queue.last?.checked != last.checked {
+                NotificationCenter.default.post(name:PhoneRefresh.changed,object:nil)
+            }
             if previous.queue.last?.checked == last.checked {
                 return .result(dialog:"刚刚已查询，已保留最近的车况。")
             }

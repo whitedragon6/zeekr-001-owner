@@ -59,6 +59,12 @@ struct VehicleSpec: Equatable {
     @Published private(set) var phoneLinked=false
     @Published private(set) var phoneNeedsLogin=false
     @Published private(set) var phoneChoices=[String]()
+    @Published private(set) var phoneChecked:Date?
+    @Published private(set) var phoneRetryAt:Date?
+    @Published private(set) var phoneDurationMS:Int?
+    private(set) var phoneUnchanged=false
+    private var retryOnReconnect=false
+    var phoneSMSAllowedAt:Date {PhoneFeed.smsAllowedAt}
     let phoneAvailable=PhoneFeed.available
     var phoneHistory:Bool {record.synced?.vehicle.hasPrefix("phone-")==true}
     private var phoneLabel:String? {
@@ -75,8 +81,9 @@ struct VehicleSpec: Equatable {
         guard let car=latest else {return "等待首次上报"}
         if phoneLinked {
             if phoneNeedsLogin {return "登录已失效，请重新登录副账号"}
-            if stale {return "手机已查询，车辆暂无新上报"}
-            return "手机直连 · "+car.checked.formatted(date:.omitted,time:.standard)
+            if phoneUnchanged {return "已查询，车辆暂无新上报"}
+            if stale {return "已收到车况，车辆上报时间较早"}
+            return "手机直连 · "+(phoneChecked ?? car.checked).formatted(date:.omitted,time:.standard)
         }
         if Date().timeIntervalSince(car.checked)>1200 {return "Mac 读取较早，请检查采集和云盘"}
         if stale {return "Mac 已读取，车辆暂无新上报"}
@@ -142,7 +149,7 @@ struct VehicleSpec: Equatable {
             let batch=try await feed.pair(folder:folder,code:code)
             do {try attach(batch,spec:spec)}
             catch {try await feed.unpair();throw error}
-            hasPair=true
+            hasPair=true;phoneChecked=nil;phoneDurationMS=nil;phoneRetryAt=nil;phoneUnchanged=false
             return true
         } catch {
             hasPair=(try? await feed.isPaired()) ?? hasPair
@@ -159,7 +166,7 @@ struct VehicleSpec: Equatable {
             guard try await !feed.isPaired() else {throw OwnerFeed.Issue.paired}
             try await phoneFeed.sms(number)
             return true
-        } catch {syncFailure(error);return false}
+        } catch {if !Task.isCancelled {syncFailure(error)};return false}
     }
 
     func loginPhone(_ code:String,spec:VehicleSpec) async -> Bool {
@@ -169,7 +176,7 @@ struct VehicleSpec: Equatable {
         do {
             phoneChoices=try await phoneFeed.login(code)
             if phoneChoices.count==1 {return try await finishPhone(0,spec:spec)}
-        } catch {syncFailure(error)}
+        } catch {if !Task.isCancelled {syncFailure(error)}}
         return false
     }
 
@@ -178,7 +185,7 @@ struct VehicleSpec: Equatable {
         syncing=true;syncError=nil
         defer {syncing=false}
         do {return try await finishPhone(index,spec:spec)}
-        catch {syncFailure(error);return false}
+        catch {if !Task.isCancelled {syncFailure(error)};return false}
     }
 
     private func finishPhone(_ index:Int,spec:VehicleSpec) async throws -> Bool {
@@ -188,6 +195,7 @@ struct VehicleSpec: Equatable {
         catch {try await phoneFeed.confirm(false);throw error}
         try await phoneFeed.confirm(true)
         phoneChoices=[];phoneLinked=true;phoneNeedsLogin=false
+        phoneChecked=latest?.checked;phoneDurationMS=nil;phoneRetryAt=nil;phoneUnchanged=false;retryOnReconnect=false
         PhoneRefresh.schedule()
         return true
     }
@@ -204,19 +212,65 @@ struct VehicleSpec: Equatable {
             try await phoneFeed.unlink()
             PhoneRefresh.cancel()
             phoneLinked=false;phoneNeedsLogin=false;phoneChoices=[];connected=false;syncError=nil
+            phoneChecked=nil;phoneDurationMS=nil;phoneRetryAt=nil;phoneUnchanged=false;retryOnReconnect=false
         } catch {syncFailure(error)}
     }
 
+    private func mergePhone(_ state:PhoneState) throws {
+        guard let sample=state.queue.last,let current=latest,let saved=record.synced,
+              state.label==saved.vehicle else {throw PhoneIssue.different}
+        phoneDurationMS=state.lastDurationMS
+        let point=sample.point
+        guard point.checked > (phoneChecked ?? current.checked) else {return}
+        if point.at < current.at {throw PhoneIssue.delayed}
+        // The last query time is already durable in the keychain. A parked car
+        // doesn't need an entire journal rewrite or a new energy calculation.
+        let same=point.at==current.at && point.soc==current.soc && point.range==current.range &&
+            point.odometer==current.odometer && sample.cabin_c==saved.cabin && sample.tyres_kpa==saved.tyres &&
+            sample.signals==saved.signals
+        if !same {try storeBatch(state.batch(since:current.at))}
+        phoneChecked=point.checked
+        phoneUnchanged=point.at==current.at
+    }
+
+    func networkRestored() {
+        retryOnReconnect=true
+        if UIApplication.shared.applicationState == .active && phoneLinked && !phoneNeedsLogin && !syncing {
+            Task {await refreshOwner(manual:false)}
+        }
+    }
+
+    func refreshAfterControl() async {
+        guard !isDemo,phoneLinked,connected,!phoneNeedsLogin,let id=synced?.vehicle else {return}
+        // A foreground check might still be finalising. Wait for it, then
+        // reuse its result through the same cooldown and one-flight gate.
+        for _ in 0..<45 where syncing {
+            do {try await Task.sleep(for:.milliseconds(100))} catch {return}
+        }
+        guard !syncing,id==synced?.vehicle,phoneLinked,connected,!phoneNeedsLogin,
+              UIApplication.shared.applicationState == .active else {return}
+        await refreshOwner(manual:true)
+    }
+
     func refreshOwner(manual:Bool=true,networkReturned:Bool=false) async {
-        guard !syncing else {return}
+        if networkReturned {retryOnReconnect=true}
+        guard !syncing, !Task.isCancelled else {return}
+        if !manual && phoneNeedsLogin {return}
         syncing=true
-        defer {syncing=false}
+        defer {
+            syncing=false
+            if retryOnReconnect && phoneLinked && connected && !networkReturned && UIApplication.shared.applicationState == .active {
+                retryOnReconnect=false
+                Task {await refreshOwner(manual:false,networkReturned:true)}
+            }
+        }
         do {
             if !isDemo && !journalLoaded {try prepareJournal();lastError=nil}
             hasPair=try await feed.isPaired()
             if !hasPair,let state=try await phoneFeed.snapshot() {
                 guard state.authorized && !isDemo && phoneHistory && phoneLabel==state.label else {
                     phoneLinked=true;phoneNeedsLogin=false;connected=false
+                    retryOnReconnect=false
                     PhoneRefresh.cancel()
                     UserDefaults.standard.removeObject(forKey:PhoneState.receipt)
                     syncError="本机记录和登录会话无法匹配。已暂停直连，请先断开后再登录。"
@@ -224,22 +278,30 @@ struct VehicleSpec: Equatable {
                 }
                 phoneLinked=true;phoneNeedsLogin=state.needsLogin
                 connected = !phoneNeedsLogin
-                if let last=state.queue.last,last.point.checked > (latest?.checked ?? .distantPast) {
-                    try storeBatch(state.batch(since:latest?.at))
-                }
+                let reconnected=retryOnReconnect
+                retryOnReconnect=false
+                try mergePhone(state)
                 if state.needsLogin {throw PhoneIssue.auth}
-                if let next=try await phoneFeed.fetch(manual:manual,networkReturned:networkReturned) {
-                    try storeBatch(next.batch(since:latest?.at))
+                if let next=try await phoneFeed.fetch(manual:manual,networkReturned:reconnected) {
+                    try mergePhone(next)
                 }
+                phoneRetryAt=nil
             } else {
                 phoneLinked=false;phoneNeedsLogin=false
+                retryOnReconnect=false
                 connected=hasPair && !isDemo && automatic && !phoneHistory
                 guard connected else {return}
                 try storeBatch(try await feed.fetch())
             }
             syncError=nil
         } catch is CancellationError {return}
-        catch {if !Task.isCancelled {syncFailure(error)}}
+        catch {
+            guard !Task.isCancelled else {return}
+            if phoneLinked,let state=try? await phoneFeed.snapshot() {
+                phoneRetryAt = !state.needsLogin && state.retryAfter>Date() ? state.retryAfter : nil
+            }
+            syncFailure(error)
+        }
     }
 
     func unlinkOwner() async {

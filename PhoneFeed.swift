@@ -7,7 +7,7 @@ enum PhoneIssue:String, LocalizedError, Codable {
     var errorDescription:String? {
         switch self {
         case .auth: return "直连登录已失效。已暂停自动请求，请用原副账号重新登录。"
-        case .limited: return "服务暂时限频，已暂停请求 15 分钟。"
+        case .limited: return "服务正在限频，暂停请求至允许重试。"
         case .invalid: return "请检查手机号、验证码和车辆授权。"
         case .empty: return "未找到已授权车辆，请在极氪 App 核对副账号。"
         case .network: return "连接超时或网络不可用，已保留原记录。"
@@ -29,6 +29,7 @@ struct PhoneSample: Codable, Sendable {
     let range_km, odometer_km: Double?
     let tyres_kpa:[Double]?
     let cabin_c:Double?
+    var signals:[String:Double]? = nil
 
     var point:CarReading {
         CarReading(at: Date(timeIntervalSince1970:Double(at)/1000),
@@ -62,29 +63,45 @@ struct PhoneState: Codable, Sendable {
     var failures=0
     var retryAfter=Date.distantPast
     var lastFailure:PhoneIssue?
+    var lastDurationMS:Int?
     var label:String {
         "phone-" + Data(SHA256.hash(data:Data(("OwnerJournal/1/"+vin).utf8))).base64EncodedString()
     }
     mutating func accept(_ sample:PhoneSample, now:Date) throws {
         try sample.validate(now:now)
+        var observation=sample
         if let last=queue.last {
             guard sample.checked>=last.checked, sample.at>=last.at else {throw PhoneIssue.delayed}
             if last.at==sample.at {
-                guard sample.battery_pct==last.battery_pct, last.range_km == nil || last.range_km==sample.range_km,
-                      last.odometer_km == nil || last.odometer_km==sample.odometer_km else {throw PhoneIssue.temporary}
+                let range=sample.range_km ?? last.range_km
+                let odometer=sample.odometer_km ?? last.odometer_km
+                guard sample.battery_pct==last.battery_pct, last.range_km == nil || last.range_km==range,
+                      last.odometer_km == nil || last.odometer_km==odometer else {throw PhoneIssue.temporary}
+                observation=PhoneSample(at:sample.at,checked:sample.checked,battery_pct:sample.battery_pct,
+                    range_km:range,odometer_km:odometer,tyres_kpa:sample.tyres_kpa ?? last.tyres_kpa,
+                    cabin_c:sample.cabin_c ?? last.cabin_c,signals:sample.signals ?? last.signals)
+                if let old=last.signals,let new=sample.signals,
+                   old.isEmpty || old.contains(where:{ key,value in new[key].map{$0 != value} ?? false }) {
+                    // Conflicting fields at a single timestamp cannot confirm door or charger state.
+                    observation.signals=[:]
+                }
                 queue.removeLast()
+            } else {
+                // Only the latest display details belong in the bounded queue.
+                queue[queue.count-1].signals=nil
             }
         }
-        queue.append(sample)
+        queue.append(observation)
         if queue.count>48 {queue.removeFirst(queue.count-48)}
         failures=0;retryAfter = .distantPast;lastFailure=nil;needsLogin=false
     }
-    mutating func fail(_ issue:PhoneIssue, now:Date) {
+    mutating func fail(_ issue:PhoneIssue, now:Date,serverDelay:Int?=nil) {
         failures=min(6,failures+1)
         lastFailure=issue
         if issue == .auth {needsLogin=true}
         let delay:Double = issue == .limited ? 900 : min(300,Double(15 << (failures-1)))
-        retryAfter=now.addingTimeInterval(delay)
+        let serverWait=Double(min(86400,max(0,serverDelay ?? 0)))
+        retryAfter=now.addingTimeInterval(max(delay,serverWait))
     }
     func ready(at now:Date,manual:Bool,networkReturned:Bool=false)->Bool {
         if needsLogin {return false}
@@ -135,6 +152,7 @@ struct PhoneReply:Decodable, Sendable {
     var session:[String:String]?
     var vins:[String]?
     var reading:PhoneSample?
+    var retryAfter:Int?
     func check() throws {
         if status != "ok" { throw PhoneIssue(rawValue:status) ?? .temporary }
     }
@@ -162,6 +180,8 @@ actor PhoneFeed {
         Bundle.main.url(forResource:"phone_client",withExtension:"py",subdirectory:"app") != nil
     }
     private var working=false
+    private var activeRead:Task<PhoneState, Error>?
+    private var readers=Set<UUID>()
     private var pending:[String:String]?
     private var choice:([String:String],[String])?
     private var loginExpiry=Date.distantPast
@@ -170,20 +190,27 @@ actor PhoneFeed {
     private var prior:PhoneState?
     private var provisional:Bool {newBinding != nil}
     private var newBinding:UUID?
-    private let smsStamp="phone.lastSMS"
-    private let limitedStamp="phone.pause"
+    private static let smsStamp="phone.lastSMS"
+    private static let limitedStamp="phone.pause"
+    nonisolated static var smsAllowedAt:Date {
+        let defaults=UserDefaults.standard
+        return Date(timeIntervalSince1970:max(defaults.double(forKey:Self.smsStamp)+60,defaults.double(forKey:Self.limitedStamp)))
+    }
     private func ensureAvailable() throws {
-        guard !working && !provisional else {throw PhoneIssue.busy}
-        if UserDefaults.standard.double(forKey:limitedStamp)>Date().timeIntervalSince1970 {throw PhoneIssue.limited}
+        guard !working && !provisional && activeRead==nil else {throw PhoneIssue.busy}
+        if UserDefaults.standard.double(forKey:Self.limitedStamp)>Date().timeIntervalSince1970 {throw PhoneIssue.limited}
     }
     func cancelLogin() {
         expiryTask?.cancel();expiryTask=nil
         loginID=UUID();pending=nil;choice=nil;loginExpiry = .distantPast
     }
     private func request(_ obj:[String:Any]) async throws -> PhoneReply {
+        try Task.checkCancellation()
         let result=try await PhoneRuntime.call(obj)
-        if result.status=="limited" {
-            UserDefaults.standard.set(Date().timeIntervalSince1970+900,forKey:limitedStamp)
+        let delay=min(86400,max(0,result.retryAfter ?? 0))
+        if result.status=="limited" || (result.status=="temporary" && delay>0) {
+            let wait=result.status=="limited" ? max(900,delay):delay
+            UserDefaults.standard.set(Date().timeIntervalSince1970+Double(wait),forKey:Self.limitedStamp)
         }
         return result
     }
@@ -191,12 +218,14 @@ actor PhoneFeed {
         guard number.range(of:#"^1[0-9]{10}$"#,options:.regularExpression) != nil else {throw PhoneIssue.invalid}
         try ensureAvailable()
         let now=Date().timeIntervalSince1970
-        guard now-UserDefaults.standard.double(forKey:smsStamp)>=60 else {throw PhoneIssue.sms}
+        guard now-UserDefaults.standard.double(forKey:Self.smsStamp)>=60 else {throw PhoneIssue.sms}
+        try Task.checkCancellation()
         cancelLogin()
         let id=loginID
-        UserDefaults.standard.set(now,forKey:smsStamp)
+        UserDefaults.standard.set(now,forKey:Self.smsStamp)
         working=true;defer {working=false}
         let result=try await request(["op":"sms","number":number])
+        try Task.checkCancellation()
         try result.check()
         guard loginID==id,let next=result.pending else {throw PhoneIssue.invalid}
         pending=next;loginExpiry=Date().addingTimeInterval(300)
@@ -212,6 +241,7 @@ actor PhoneFeed {
         working=true;defer{working=false}
         let id=loginID
         let result=try await request(["op":"login","pending":pending,"code":code])
+        try Task.checkCancellation()
         try result.check()
         guard id==loginID,let tokens=result.session,let vins=result.vins,!vins.isEmpty else {throw PhoneIssue.empty}
         self.pending=nil
@@ -227,6 +257,7 @@ actor PhoneFeed {
         let id=loginID
         working=true;defer {working=false}
         let reply=try await request(["op":"read","session":tokens,"vin":next.vin])
+        try Task.checkCancellation()
         guard id==loginID else {throw CancellationError()}
         if let session=reply.session {choice=(session,vins);next.session=session}
         try reply.check()
@@ -245,7 +276,7 @@ actor PhoneFeed {
         } else {try PhoneVault.put(prior)}
     }
     func unlink() throws {
-        guard !working && !provisional else {throw PhoneIssue.busy}
+        guard !working && !provisional && activeRead==nil else {throw PhoneIssue.busy}
         try PhoneVault.put(nil)
         UserDefaults.standard.removeObject(forKey:PhoneState.receipt)
         cancelLogin()
@@ -253,23 +284,61 @@ actor PhoneFeed {
     func snapshot() throws -> PhoneState? {try PhoneVault.load()}
 
     func fetch(manual:Bool,networkReturned:Bool=false) async throws -> PhoneState? {
-        guard var state=try PhoneVault.load() else {return nil}
+        // A just-expired background request may still be saving a rotated session.
+        if let previous=activeRead,previous.isCancelled {_ = await previous.result}
+        try Task.checkCancellation()
+        guard let state=try PhoneVault.load() else {return nil}
         guard state.authorized else {throw PhoneIssue.different}
         if state.needsLogin {throw PhoneIssue.auth}
+        if let activeRead {return try await join(activeRead)}
         guard state.ready(at:Date(),manual:manual,networkReturned:networkReturned) else {
             if let issue=state.lastFailure {throw issue}
             return state
         }
         try ensureAvailable()
-        working=true;defer {working=false}
+        let task=Task {try await read(state)}
+        activeRead=task
+        return try await join(task)
+    }
+
+    // Foreground, personal automation and BGAppRefresh share one request.
+    // Cancelling one caller must not abort a read that another caller still needs.
+    private func join(_ task:Task<PhoneState,Error>) async throws -> PhoneState {
+        let reader=UUID()
+        readers.insert(reader)
+        return try await withTaskCancellationHandler {
+            let result=await task.result
+            try Task.checkCancellation()
+            let state=try result.get()
+            guard state.authorized else {throw PhoneIssue.different}
+            return state
+        } onCancel:{
+            Task {await self.cancelReader(reader)}
+        }
+    }
+
+    private func cancelReader(_ reader:UUID) {
+        if readers.remove(reader) != nil && readers.isEmpty {activeRead?.cancel()}
+    }
+
+    private func read(_ initial:PhoneState) async throws -> PhoneState {
+        defer {activeRead=nil;readers.removeAll()}
+        try Task.checkCancellation()
+        var state=initial
+        let started=ProcessInfo.processInfo.systemUptime
+        var serverDelay:Int?
         do {
             let reply=try await request(["op":"read","vin":state.vin,"session":state.session])
+            serverDelay=reply.retryAfter
             if let session=reply.session {state.session=session}
             try reply.check()
             guard let sample=reply.reading else {throw PhoneIssue.temporary}
             try state.accept(sample,now:Date())
+            state.lastDurationMS=Int(max(0,ProcessInfo.processInfo.systemUptime-started)*1000)
         } catch {
-            if !Task.isCancelled {state.fail(error as? PhoneIssue ?? .temporary,now:Date())}
+            if !Task.isCancelled || serverDelay != nil || (error as? PhoneIssue) == .limited || (error as? PhoneIssue) == .auth {
+                state.fail(error as? PhoneIssue ?? .temporary,now:Date(),serverDelay:serverDelay)
+            }
             try PhoneVault.put(state)
             throw error
         }
@@ -283,6 +352,6 @@ extension PhoneState {
         guard let latest=queue.last else {throw PhoneIssue.temporary}
         let points=queue.map(\.point).filter{$0.at >= (start ?? .distantPast)}
         guard !points.isEmpty else {throw PhoneIssue.delayed}
-        return OwnerBatch(vehicle:label,issued:latest.point.checked,readings:points,tyres:latest.tyres_kpa,cabin:latest.cabin_c)
+        return OwnerBatch(vehicle:label,issued:latest.point.checked,readings:points,tyres:latest.tyres_kpa,cabin:latest.cabin_c,signals:latest.signals)
     }
 }

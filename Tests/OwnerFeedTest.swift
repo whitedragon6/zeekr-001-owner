@@ -60,6 +60,24 @@ import CryptoKit
         reject {try SyncedVehicle(batch:different,previous:stored,now:now)}
         let stale=OwnerBatch(vehicle:first.vehicle,issued:now.addingTimeInterval(-10),readings:first.readings,tyres:nil,cabin:nil)
         reject {try SyncedVehicle(batch:stale,previous:stored,now:now)}
+        // Irregularly spaced Mac snapshots can fill a gap and append in the same fetch.
+        func sample(_ offset:Int,soc:Double=60)->CarReading {
+            let at=now.addingTimeInterval(Double(offset-61000))
+            return CarReading(at:at,checked:now,soc:soc,range:nil,odometer:nil)
+        }
+        func batch(_ samples:[CarReading])->OwnerBatch {
+            OwnerBatch(vehicle:vehicle,issued:now,readings:samples,tyres:nil,cabin:nil)
+        }
+        let oldSeries=try SyncedVehicle(batch:batch([sample(0),sample(2),sample(4)]),previous:nil,now:now)
+        let filled=try SyncedVehicle(batch:batch([sample(1),sample(2),sample(3),sample(5)]),previous:oldSeries,now:now)
+        precondition(filled.readings == (0...5).map {sample($0)})
+        for bad in [[sample(2,soc:61),sample(5)], [sample(4),sample(4)], [sample(5),sample(4)]] {
+            reject {try SyncedVehicle(batch:batch(bad),previous:oldSeries,now:now)}
+        }
+        let full=try SyncedVehicle(batch:batch((0..<60_000).map{sample($0)}),previous:nil,now:now)
+        let capped=try SyncedVehicle(batch:batch([sample(59_999),sample(60_000)]),previous:full,now:now)
+        precondition(capped.readings.count==60_000 && capped.readings.first==sample(1) &&
+                     capped.readings.last==sample(60_000) && full.readings.first==sample(0))
         let empty = try parse(pack(String(payload.dropLast()) + #","details":{"tyres_kpa":null,"cabin_c":null}}"#))
         precondition(empty.tyres == nil && empty.cabin == nil)
         reject { try OwnerFeed.decode(good, code: pairingCode(SymmetricKey(size: .bits256)), now: now) }

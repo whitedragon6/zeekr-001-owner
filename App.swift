@@ -62,6 +62,7 @@ private final class VehicleController: UIViewController, WKNavigationDelegate, W
     private var web: WKWebView!
 
     private let store = DriveStore()
+    private let relay = ControlRelay()
     private var reachability:PhoneReachability?
     var canRefreshInBackground:Bool {store.phoneLinked && store.connected && !store.phoneNeedsLogin}
     private var cockpit: UIHostingController<Cockpit>!
@@ -70,6 +71,10 @@ private final class VehicleController: UIViewController, WKNavigationDelegate, W
     private var ownerMode: AnyCancellable?
 
     func openPage(_ url: URL) {
+        if url.scheme=="xingzhi001owner",url.host=="control-return" {
+            relay.receiveReturn(url,store:store)
+            return
+        }
         guard !store.isDemo, let page = ShortcutRoute.page(url) else { return }
         let routes: [String:Deck] = ["home":.home, "charge":.route, "cost":.cost, "range":.history]
         if let tab=routes[page] {
@@ -169,7 +174,7 @@ private final class VehicleController: UIViewController, WKNavigationDelegate, W
         }
         store.updateWeb = { [weak self] in self?.forwardSnapshot() }
         store.mutateBill = { [weak self] add,remove in self?.mutate(add,remove:remove) }
-        let screen=UIHostingController(rootView:Cockpit(store:store))
+        let screen=UIHostingController(rootView:Cockpit(store:store,relay:relay))
         cockpit=screen
         screen.safeAreaRegions = .all
         addChild(screen)

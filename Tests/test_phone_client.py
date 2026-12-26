@@ -90,6 +90,40 @@ class PhoneTest(unittest.TestCase):
             self.assertEqual(run("sms",number=NUMBER),dict(status=expected))
             self.assertEqual(request.call_count,1)
 
+    def test_request_retry_after_and_date(self):
+        from email.utils import formatdate
+        deadline=formatdate(AT / 1000 + 185, usegmt=True)
+        for status, header, failure, seconds in [
+            (429, "1800", "limited", 1800), (503, deadline, "temporary", 180),
+            (429, "987654", "limited", 86400), (503, "0", "temporary", None),
+            (429, "sensitive", "limited", None), (500, "123", "temporary", None)
+        ]:
+            request.reset_mock()
+            request.side_effect=[(status, b"sensitive", header)]
+            expected={"status":failure}
+            if seconds is not None:
+                expected["retryAfter"]=seconds
+            self.assertEqual(run("sms",number=NUMBER), expected)
+            self.assertEqual(request.call_count,1)
+
+    def test_partial_invalid_and_oversized_bodies(self):
+        good=response(SAMPLE)[1]
+        for value in [(206,good), (200,b""), (200,good[:-2]), (200,b"\xff"),
+                      (200,b" "*2_097_153), (200,good.replace(b'"chargeLevel":',b'"chargeLevel":1,"chargeLevel":'))]:
+            request.reset_mock()
+            request.side_effect=[value]
+            self.assertEqual(run()["status"],"temporary")
+            self.assertEqual(request.call_count,1)
+
+    def test_backoff_after_rotation_keeps_session(self):
+        for error, status in [(429,"limited"),(503,"temporary")]:
+            request.side_effect=[(401,b""),response(CREDENTIALS),(error,b"sensitive","2100")]
+            row=run()
+            self.assertEqual(row["status"],status)
+            self.assertEqual(row["retryAfter"],2100)
+            self.assertEqual(row["session"]["refresh_token"],"test-r")
+            self.assertNotIn("reading",row)
+
     def test_login_rejected(self):
         for rows, expected in [([], "empty"),([dict(vin="bad")], "rejected"),
                               ([dict(vin=CAR),dict(vin="G"+CAR[1:])],"rejected")]:
@@ -127,6 +161,38 @@ class PhoneTest(unittest.TestCase):
         self.assertEqual(row["battery_pct"],0)
         self.assertIsNone(row["tyres_kpa"])
         self.assertIsNone(row["cabin_c"])
+
+    def test_display_fields_are_restricted_and_timestamped(self):
+        ev = dict(SAMPLE["electricVehicleStatus"], statusOfChargerConnection=3,
+                  dcDcConnectStatus=0, chargerState="2", chargeIAct=16, chargeUAct="220",
+                  timeToFullyCharged=43, disChargeConnectStatus=0, private="sensitive")
+        data = dict(SAMPLE, electricVehicleStatus=ev, basic=dict(speed=0, gps="sensitive"),
+                    climateStatus=dict(winPosDriver=33, winPosDriverRear=0,
+                                       temperatureUpdateTime=str(AT-1000), interiorTemp=20),
+                    drivingSafetyStatus=dict(trunkOpenStatus=1, centralLockingStatus=2,
+                                             doorOpenStatusDriver=0, doorLockStatusDriver=1),
+                    drivingBehaviourStatus=dict(gearAutoStatus=0, route="sensitive"))
+        request.side_effect=[response(data)]
+        fields=run()["reading"]["signals"]
+        self.assertEqual(fields, dict(speed=0, gearAutoStatus=0, winPosDriver=33, winPosDriverRear=0,
+                         temperatureUpdateTime=AT-1000, trunkOpenStatus=1, centralLockingStatus=2,
+                         doorOpenStatusDriver=0, doorLockStatusDriver=1, statusOfChargerConnection=3,
+                         dcDcConnectStatus=0, chargerState=2, chargeIAct=16, chargeUAct=220,
+                         timeToFullyCharged=43, disChargeConnectStatus=0))
+
+    def test_display_fields_reject_bad_units_and_sentinels(self):
+        for eta in (-1, 0, 1.1, 2046, 2047, True):
+            ev = dict(chargeLevel=71, chargerState=2, chargeIAct="NaN", timeToFullyCharged=eta)
+            data = dict(updateTime=AT, electricVehicleStatus=ev,
+                        climateStatus=dict(winPosDriver=101, temperatureUpdateTime=AT+10000, interiorTemp=26),
+                        basic=dict(speed=True), drivingBehaviourStatus=dict(gearAutoStatus=-1),
+                        drivingSafetyStatus=dict(centralLockingStatus=1.25, trunkOpenStatus=9),
+                        additionalMaintenanceStatus=dict(tyreStatusDriver="242", tyreStatusPassenger=999))
+            request.side_effect=[response(data)]
+            row=run()["reading"]
+            self.assertIsNone(row["tyres_kpa"])
+            self.assertIsNone(row["cabin_c"])
+            self.assertEqual(row["signals"], {"tyreStatusDriver":242})
 
     def test_closed_surface(self):
         for op,args in [("sms", {"number":"invalid"}),("login",{"code":"１２３４"}),

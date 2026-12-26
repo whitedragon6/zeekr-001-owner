@@ -20,10 +20,15 @@ struct Journey {
 
     // Supply readings from one car. Use vehicle report time, not the polling time.
     init(_ readings: [CarReading], excluding: Set<String> = []) {
-        let latest = Dictionary(readings.map { ($0.at, $0) }, uniquingKeysWith: {
-            $0.checked > $1.checked ? $0 : $1
-        })
-        let ordered = latest.values.sorted { $0.at < $1.at }
+        let ordered:[CarReading]
+        if zip(readings,readings.dropFirst()).allSatisfy({$0.at<$1.at}) {
+            ordered=readings
+        } else {
+            let latest = Dictionary(readings.map { ($0.at, $0) }, uniquingKeysWith: {
+                $0.checked > $1.checked ? $0 : $1
+            })
+            ordered = latest.values.sorted { $0.at < $1.at }
+        }
         let maxGap: TimeInterval = 10 * 60
         var segments: [DriveInterval] = []
         var active: (start: CarReading, end: CarReading)?

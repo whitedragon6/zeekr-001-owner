@@ -3,6 +3,8 @@ import SwiftUI
 struct GarageViewer: View {
     @Binding var angle: Int
     @Binding var background: String
+    @ObservedObject var store: DriveStore
+    @EnvironmentObject private var weather:DuoWeather
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -32,15 +34,23 @@ struct GarageViewer: View {
     }
 
     var body: some View {
+        TimelineView(.periodic(from: .now, by: 10)) { tick in
+            gallery(DuoSignals(store:store,now:tick.date),now:tick.date)
+        }
+    }
+    private func gallery(_ signals:DuoSignals,now:Date) -> some View {
         GeometryReader { geo in
             let safe = geo.safeAreaInsets
             let size = CGSize(width: geo.size.width + safe.leading + safe.trailing,
                               height: geo.size.height + safe.top + safe.bottom)
-            let place = GaragePlace.resolved(background, dark: scheme == .dark)
-            let stage = GarageStage(angle: angle, place: place, size: size, immersive: true)
+            let place = background=="weather" ? weather.scene(at:now) : GaragePlace.resolved(background, dark: scheme == .dark)
+            let stage = GarageStage(angle: angle, place: place, size: size, immersive: true, signals: signals,climate:GarageClimate(background,weather))
             let pose = live ?? camera
             ZStack(alignment: .topLeading) {
-                stage.id("\(angle).\(background)").transition(.opacity)
+                stage.overlay(alignment: .topLeading) {
+                    if !hidden && (signals.locked != nil || signals.lockInferred) { stage.lockGlyph.position(stage.handle).allowsHitTesting(false) }
+                }.id("\(angle).\(place)").transition(.opacity)
+                    .animation(animation,value:place)
                     .scaleEffect(pose.zoom).offset(pose.offset)
                     .frame(width: size.width, height: size.height).clipped()
                     .contentShape(Rectangle())
@@ -51,7 +61,7 @@ struct GarageViewer: View {
                     .onTapGesture { withAnimation(animation) { hidden.toggle() } }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("车辆鉴赏")
-                    .accessibilityValue((views.indices.contains(angle) ? views[angle] : ""))
+                    .accessibilityValue((views.indices.contains(angle) ? views[angle] : "")+"，"+stage.lockDescription)
                     .accessibilityHint("轻点显示或隐藏工具栏，上下轻扫切换视角")
                     .accessibilityAdjustableAction { change($0 == .increment ? angle + 1 : angle - 1) }
                     .offset(x: -safe.leading, y: -safe.top)

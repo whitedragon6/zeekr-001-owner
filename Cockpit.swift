@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import PhotosUI
 import UniformTypeIdentifiers
 import Charts
@@ -34,8 +35,13 @@ struct Cockpit: View {
     @AppStorage("trip.km") private var km=0.0
     @AppStorage("trip.round") private var round=false
     @AppStorage("trip.reserve") private var reserve=15.0
-    @StateObject private var relay=ControlRelay()
+    @ObservedObject var relay:ControlRelay
     @State private var showControls=false
+    @State private var selected:DuoPart?
+    @State private var duoViewer=false
+    @StateObject private var weather=DuoWeather()
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("garage.pose") private var position=0
     @AppStorage("garage.background") private var backdrop="bund"
     @AppStorage("garage.framing") private var framing=0
     @State private var showTelemetry=false
@@ -70,36 +76,42 @@ struct Cockpit: View {
     private func readings() {
         if store.isDemo || store.automatic {showTelemetry=true} else {overlay = .link}
     }
-    var body:some View {
+    private var pages:some View {
         TabView(selection:$store.tab) {
             ForEach(Deck.allCases,id:\.self){page in
-                Group {
-                    if store.toolPage != nil, store.toolTab == page,let browser=store.toolsView {
-                        VStack(alignment:.leading,spacing:0){
-                            Button(action:store.closeTool){Label("返回"+page.rawValue,systemImage:"chevron.backward").font(.subheadline.weight(.medium)).padding(.horizontal,14).frame(height:36).liquid()}.padding(.leading,14).frame(height:46)
-                            EmbeddedTool(browser:browser)
-                        }.background(base.ignoresSafeArea())
-                    }else{
-                        content(page)
-                    }
-                }
+                content(page)
                 .tabItem {Label(page.rawValue,systemImage:page.symbol)}
                 .tag(page)
             }
         }
         .tint(blue)
         .onChange(of:store.tab){_,new in
+            selected=nil
             if store.toolPage != nil && store.toolTab != new{store.closeTool()}
         }
-        .onReceive(NotificationCenter.default.publisher(for:UIApplication.didBecomeActiveNotification)){_ in foreground=true}
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.didBecomeActiveNotification)){_ in
+            foreground=true
+            relay.foreground(store)
+        }
+        .onReceive(NotificationCenter.default.publisher(for:PhoneRefresh.changed).receive(on:RunLoop.main)){_ in
+            if foreground && store.phoneLinked {Task {await store.refreshOwner(manual:false)}}
+        }
+        .onChange(of:store.synced?.issued){_,_ in relay.recordObservation(store)}
+        .onChange(of:store.synced?.vehicle){_,_ in relay.clearReceipt()}
         .onReceive(NotificationCenter.default.publisher(for:UIApplication.didEnterBackgroundNotification)){_ in foreground=false}
         .task(id:foreground) {
             guard foreground else {return}
             while !Task.isCancelled {
                 await store.refreshOwner(manual:false)
-                do {try await Task.sleep(for:.seconds(store.phoneLinked ? 30 : 60))}catch {return}
+                let interval:TimeInterval=store.phoneLinked ? 30 : 60
+                let retry=store.phoneRetryAt?.timeIntervalSinceNow ?? 0
+                let wait=retry>0 ? min(interval,retry+0.2) : interval
+                do {try await Task.sleep(for:.seconds(wait))}catch {return}
             }
         }
+    }
+    private var sheets:some View {
+        pages
         .fullScreenCover(isPresented:$showTelemetry){VehicleCenter(store:store)}
         .fullScreenCover(isPresented:$showReports){ReportImport(store:store)}
         .fullScreenCover(isPresented:$showScenes) {
@@ -112,25 +124,279 @@ struct Cockpit: View {
         .sheet(item:$overlay){item in detail(item)}
         .alert("未能保存",isPresented:Binding(get:{store.bookError != nil},set:{if !$0{store.bookError=nil}})) {Button("知道了",role:.cancel){}} message:{Text(store.bookError ?? "")}
     }
+    var body:some View {
+        sheets
+        .onChange(of:backdrop){_,_ in selected=nil}
+        .fullScreenCover(isPresented:$duoViewer) {
+            GarageViewer(angle:$position,background:$backdrop,store:store)
+        }
+        .task(id:backdrop+"|"+weather.city+"|"+(scenePhase == .active ? "on":"off")){
+            guard backdrop=="weather",scenePhase == .active else {return}
+            while !Task.isCancelled {
+                await weather.update()
+                do {try await Task.sleep(for:.seconds(60))} catch {return}
+            }
+        }
+        .environmentObject(weather)
+    }
+    private var customPhoto:Bool {store.photo != nil && (backdrop.isEmpty || backdrop=="photo")}
+    private var sceneKey:String {
+        backdrop=="weather" ? weather.scene(at:weather.clock):GaragePlace.resolved(backdrop,dark:scheme == .dark)
+    }
+    private var night:Bool {customPhoto || GaragePlace.isNight(sceneKey)}
+    private var sceneInk:Color {night ? .white:Color(red:0.06,green:0.13,blue:0.21)}
+    private func inspect(_ part:DuoPart){
+        if selected == part {selected=nil;return}
+        selected=part
+        if !customPhoto {
+            if part == .tyres || part == .windows || part == .lock || part == .cabin {position=1}
+            if part == .trunk {position=2}
+        }
+    }
+    @ViewBuilder private func embedded(_ page:Deck, browser:UIView)->some View {
+        VStack(alignment:.leading,spacing:0) {
+            Button(action:store.closeTool){Label("返回"+page.rawValue,systemImage:"chevron.backward").font(.subheadline.weight(.medium)).padding(.horizontal,14).frame(height:36).liquid()}.padding(.leading,14).frame(height:46)
+            EmbeddedTool(browser:browser)
+        }.background(base)
+    }
     private func content(_ page:Deck)->some View {
         GeometryReader { geo in
             let w=geo.size.width, h=geo.size.height
             let columns = w>=610 || (w>=550 && h<410)
             let left=(w*0.49).rounded()
-            ZStack{
-                base.ignoresSafeArea()
-                if page == .home{
-                    LinearGradient(colors:[sky,base],startPoint:.top,endPoint:.bottom)
-                        .ignoresSafeArea()
-                    garage(width:w,height:h,wide:columns)
-                } else if columns {
-                    HStack(spacing:0){
-                        pane(page,.leading,width:left,height:h)
-                        pane(page,.trailing,width:w-left,height:h)
-                    }
-                }else{pane(page,.compact,width:w,height:h)}
+            switch DuoLayout.inView(geo) {
+            case .landscape:
+                landscape(page,geo:geo)
+            case .desk(let mid):
+                desk(page,geo:geo,mid:mid)
+            case .standard:
+                ZStack{
+                    base.ignoresSafeArea()
+                    if store.toolPage != nil,store.toolTab==page,let browser=store.toolsView {
+                        embedded(page,browser:browser)
+                    } else if page == .home {
+                        LinearGradient(colors:[sky,base],startPoint:.top,endPoint:.bottom)
+                            .ignoresSafeArea()
+                        garage(width:w,height:h,wide:columns)
+                    } else if columns {
+                        HStack(spacing:0){
+                            pane(page,.leading,width:left,height:h)
+                            pane(page,.trailing,width:w-left,height:h)
+                        }
+                    } else {pane(page,.compact,width:w,height:h)}
+                }
             }
         }
+    }
+
+    private var sceneTitle:some View {
+        Button{overlay = .appearance}label:{
+            HStack(spacing:8){
+                Text("ZEEKR").font(.system(size:16,weight:.bold)).tracking(2.4)
+                Text(store.vehicle.model).font(.system(size:21,weight:.semibold))
+                Image(systemName:"chevron.down").font(.caption.bold())
+            }.lineLimit(1).minimumScaleFactor(0.75)
+        }.accessibilityLabel("车辆与背景设置").accessibilityIdentifier("duo.appearance")
+    }
+
+    private var reportButton:some View {
+        HStack(spacing:10){
+            Button{overlay = .link}label:{
+                Label(store.isDemo ? "演示 · 连接车辆":(store.syncError != nil ? "同步异常 · 查看":store.currentNote),systemImage:store.isDemo ? "play.circle":"clock")
+                    .font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.78)
+                    .frame(minHeight:36)
+            }.accessibilityIdentifier("duo.sync")
+            Button { if store.connected {Task{await store.refreshOwner()}} else {overlay = .link} } label:{
+                Image(systemName:"arrow.clockwise").font(.body.weight(.medium)).frame(width:40,height:40)
+            }.disabled(store.syncing).duoCapsule().accessibilityLabel("刷新车况")
+        }
+    }
+    private var readout:some View {
+        HStack(alignment:.center,spacing:16){
+            HStack(alignment:.firstTextBaseline,spacing:5){
+                Text(car?.range.map{String(Int($0.rounded()))} ?? "—").numberStyle(45,.medium)
+                Text("km 表显").font(.footnote.weight(.medium))
+            }
+            VStack(alignment:.trailing,spacing:5){
+                Text(car.map{String(format:"%.0f%%",$0.soc)} ?? "—").numberStyle(23,.semibold)
+                if let soc=car?.soc {
+                    ProgressView(value:min(1,max(0,soc/100))).tint(night ? .mint:.teal)
+                        .frame(width:77)
+                }
+            }.accessibilityLabel("剩余电量").accessibilityValue(car.map{String(format:"%.0f%%",$0.soc)} ?? "未提供")
+        }.lineLimit(1).minimumScaleFactor(0.76)
+    }
+    private var sceneTools:some View {
+        HStack(spacing:8) {
+            Button{overlay = .appearance}label:{
+                Label(customPhoto ? "本机照片":GaragePlace.name(sceneKey),systemImage:"photo.on.rectangle")
+                    .font(.subheadline.weight(.medium)).padding(.horizontal,13).frame(height:40)
+            }.duoCapsule()
+            if !customPhoto {
+                Menu{
+                    ForEach(0..<3,id:\.self){index in
+                        Button(["前侧","正侧","后侧"][index]){position=index;selected=nil}
+                    }
+                    Divider()
+                    Button("全屏赏车"){duoViewer=true}
+                }label:{
+                    HStack(spacing:5){
+                        Text(["前侧","正侧","后侧"][min(2,max(0,position))])
+                        Image(systemName:"chevron.down").font(.caption2)
+                    }.font(.subheadline.weight(.medium)).padding(.horizontal,14).frame(height:40)
+                }.duoCapsule().accessibilityIdentifier("duo.pose")
+            }
+            Menu{
+                ForEach(DuoPart.allCases){part in
+                    Button {inspect(part)} label:{Label(part.rawValue,systemImage:part.symbol)}
+                }
+                Divider()
+                Button("车况中心"){readings()}
+            }label:{
+                Image(systemName:"car.side").frame(width:44,height:40)
+            }.accessibilityLabel("选择车辆部位").accessibilityIdentifier("duo.parts").duoCapsule()
+        }.lineLimit(1).minimumScaleFactor(0.75)
+    }
+    private func cockpitStage(_ geo:GeometryProxy,height:CGFloat,left:CGFloat,desk:Bool)->some View {
+        let width=geo.size.width
+        let inset=geo.safeAreaInsets
+        let center=(width+left)/2
+        let full=CGSize(width:width+inset.leading+inset.trailing,height:height+inset.top+(desk ? 0:inset.bottom))
+        let carWidth=desk ? min(width*0.66,(height-100)*2.1):min((width-left)*0.91,height*0.80)
+        return DuoStage(store:store,background:backdrop,size:full,
+                        centerX:center+inset.leading,floorY:height-(desk ? 26:140)+inset.top,
+                        carWidth:max(160,carWidth),selected:selected,inspect:inspect)
+            .frame(width:width,height:height,alignment:.topLeading)
+            .offset(x:-inset.leading,y:-inset.top)
+    }
+
+    @ViewBuilder private func signalCards(_ s:DuoSignals)->some View {
+        if let part=selected {
+            DuoPartPanel(part:part, signals:s, close:{selected=nil})
+        }
+        if (selected == nil || selected == .charge) && (s.isCharging || s.plugged==true) {
+            DuoChargeCard(signals:s,points:store.journey.points)
+        }
+    }
+    private func vehicleState(_ s:DuoSignals)->some View {
+        let text:String? = {
+            if s.isMoving {return "行驶中 · 停妥后再操作"}
+            if !s.isCharging && store.latest.map({$0.soc<=reserve})==true && !store.stale {return "电量已达预留，请安排补能"}
+            if s.trunkOpen==true {return "上次上报 · 尾门开启"}
+            if s.windows.contains(true) {return "上次上报 · 有车窗未关严"}
+            if s.locked==false {return "上次上报 · 车门未锁"}
+            return nil
+        }()
+        return Group {
+            if let text {
+                Button { readings() } label:{
+                    Label(text,systemImage:s.isMoving ? "car.side":"exclamationmark.circle")
+                        .font(.subheadline.weight(.semibold)).frame(maxWidth:.infinity,alignment:.leading)
+                }.buttonStyle(.plain).duoCard(.orange)
+            }
+        }
+    }
+    private func homeSummary(_ s:DuoSignals,now:Date)->some View {
+        VStack(alignment:.leading,spacing:12){
+            signalCards(s)
+            vehicleState(s)
+            DuoRangeCard(store:store,reserve:$reserve,explain:{overlay = .model})
+            DuoMonthCard(store:store,now:now){store.section = .energy;jump(.history)}
+            VStack(spacing:0) {
+                action("thermometer.medium","车内温度",s.cabin.map{String(format:"%.1f °C",$0)} ?? "未提供",compact:true){inspect(.cabin)}
+                Divider()
+                action("location.fill","出行试算",compact:true){jump(.route)}
+                Divider()
+                action("tirepressure","四轮胎压",compact:true){inspect(.tyres)}
+            }.duoCard()
+            quickLinks(compact:true)
+            homeActions
+            trend
+        }
+    }
+    @ViewBuilder private func panel(_ page:Deck,width:CGFloat,height:CGFloat)->some View {
+        if let part=selected,page != .home {
+            ScrollView {
+                TimelineView(.periodic(from:.now,by:15)){tick in
+                    let s=DuoSignals(store:store,now:tick.date)
+                    VStack(spacing:14){
+                        signalCards(s)
+                        Button("返回"+page.rawValue){selected=nil}.buttonStyle(.bordered)
+                    }.padding(12)
+                }
+            }.frame(width:width,height:height).id(part)
+        } else if store.toolPage != nil,store.toolTab==page,let browser=store.toolsView {
+            embedded(page,browser:browser).frame(width:width,height:height)
+        } else if page == .home {
+            ScrollView {
+                TimelineView(.periodic(from:.now,by:20)){tick in
+                    homeSummary(DuoSignals(store:store,now:tick.date),now:tick.date)
+                        .padding(.horizontal,2).padding(.vertical,2)
+                }
+            }.id(selected).scrollIndicators(.hidden).frame(width:width,height:height)
+        } else {
+            pane(page,.compact,width:width,height:height)
+                .background(.regularMaterial,in:RoundedRectangle(cornerRadius:28))
+                .clipShape(RoundedRectangle(cornerRadius:28))
+        }
+    }
+    private func landscape(_ page:Deck,geo:GeometryProxy)->some View {
+        let width=geo.size.width,height=geo.size.height
+        let left=min(450,max(308,width*0.385))
+        let inset:CGFloat=width>810 ? 18:10
+        let right=width-left
+        return ZStack(alignment:.topLeading){
+            base.ignoresSafeArea()
+            cockpitStage(geo,height:height,left:left,desk:false)
+            HStack(spacing:0) {
+                VStack(alignment:.leading,spacing:12) {
+                    VStack(alignment:.leading,spacing:3) {
+                        sceneTitle
+                        reportButton
+                    }.foregroundStyle(sceneInk).padding(.leading,8)
+                    panel(page,width:left-inset-6,height:max(240,height-116))
+                        .environment(\.colorScheme,night && page == .home ? .dark:scheme)
+                        .tint(night && page == .home ? Color.mint:blue)
+                    Spacer(minLength:0)
+                }.padding(.leading,inset).padding(.trailing,6).padding(.top,19)
+                    .frame(width:left,height:height,alignment:.topLeading)
+                VStack(spacing:10) {
+                    readout.foregroundStyle(sceneInk).frame(maxWidth:.infinity,alignment:.trailing)
+                    sceneTools.frame(maxWidth:.infinity,alignment:.trailing)
+                        .environment(\.colorScheme,night ? .dark:scheme).tint(sceneInk)
+                    Spacer(minLength:0)
+                    floatingControls.environment(\.colorScheme,night ? .dark:scheme)
+                }.padding(.horizontal,14).padding(.top,16).padding(.bottom,14)
+                    .frame(width:right,height:height)
+            }
+        }.frame(width:width,height:height,alignment:.topLeading)
+
+    }
+    private var floatingControls:some View {
+        HomeControls(relay:relay,store:store,floating:true){showControls=true}
+    }
+    private func desk(_ page:Deck,geo:GeometryProxy,mid:CGFloat)->some View {
+        let w=geo.size.width,h=geo.size.height
+        let top=mid-8
+        return VStack(spacing:0) {
+            ZStack(alignment:.topLeading) {
+                cockpitStage(geo,height:top,left:0,desk:true)
+                HStack(alignment:.top) {
+                    VStack(alignment:.leading,spacing:4){sceneTitle;reportButton}
+                    Spacer(minLength:4)
+                    readout
+                }.foregroundStyle(sceneInk).padding(16)
+            }.frame(width:w,height:top,alignment:.topLeading)
+            VStack(spacing:8) {
+                floatingControls.padding(.horizontal,14)
+                HStack {
+                    sceneTools
+                    Spacer()
+                    Button{readings()}label:{Label("车况",systemImage:"list.bullet").padding(.horizontal,12).frame(height:40)}.duoCapsule()
+                }.padding(.horizontal,14)
+                panel(page,width:w-28,height:max(120,h-mid-185))
+            }.frame(width:w,height:h-top-16,alignment:.top).padding(.top,16)
+        }.background(base.ignoresSafeArea())
     }
     private func pane(_ page:Deck,_ side:DrivePanel,width:CGFloat,height:CGFloat)->some View {
         let inset:CGFloat=width<360 ? 13:18
@@ -243,10 +509,15 @@ struct Cockpit: View {
         return ScrollView {
             VStack(spacing:0) {
                 GarageHero(store:store,background:$backdrop,width:width,height:height,
-                    appearance:{overlay = .appearance},sync:{overlay = .link},inspect:readings)
+                    appearance:{overlay = .appearance},sync:{overlay = .link},inspect:readings,selected:selected,inspectPart:inspect)
                 VStack(spacing:wide ? 11:14) {
                     if !store.isDemo && (!store.connected || store.syncError != nil) {
                         action("exclamationmark.circle","自动同步",store.syncHint){overlay = .link}.slab()
+                    }
+                    TimelineView(.periodic(from:.now,by:20)){tick in
+                        let s=DuoSignals(store:store,now:tick.date)
+                        signalCards(s)
+                        vehicleState(s)
                     }
                     HomeControls(relay:relay,store:store){showControls=true}
                     instruments(wide:wide)
@@ -448,6 +719,7 @@ struct Cockpit: View {
                     Section {
                         GaragePicker(selection:$backdrop,photo:store.photo)
                     } header:{Text("选择背景")} footer:{Text("内置车图为 001 示意，可选取自己的照片作为封面。")}
+                    if backdrop=="weather" {DuoWeatherSettings()}
                     if !store.isDemo {
                         Section {
                             PhotosPicker(selection:$selection,matching:.images){Label("选取本机照片",systemImage:"photo")}

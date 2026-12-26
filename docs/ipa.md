@@ -1,8 +1,8 @@
 # 极氪车主手记 · iPhone 安装与续签
 
-[**下载 1.3.0 手机直连试用版 IPA**](https://github.com/whitedragon6/zeekr-owner-journal/releases/download/v1.3.0-beta.1/ZeekrOwnerJournal-1.3.0-phone-preview-unsigned.ipa) · [发布说明](https://github.com/whitedragon6/zeekr-owner-journal/releases/tag/v1.3.0-beta.1) · [返回项目](../README.md)
+[**下载 1.4.0 Duo 试用版 IPA（构建 6）**](https://github.com/whitedragon6/zeekr-owner-journal/releases/download/v1.4.0-beta.1/ZeekrOwnerJournal-1.4.0-duo-unsigned.ipa) · [发布说明](https://github.com/whitedragon6/zeekr-owner-journal/releases/tag/v1.4.0-beta.1) · [返回项目](../README.md)
 
-需要 iOS 17 或更高版本。**安装时需要自行签名**，请保留 `.ipa` 后缀。1.3.0 包含嵌入式框架，签名工具需要一并签署。手机直连仅指安装后的车况采集。希望保留旧版的车友可[下载 1.2.0 未签名 IPA（仅 Mac 同步）](https://github.com/whitedragon6/zeekr-owner-journal/releases/download/v1.2.0/ZeekrOwnerJournal-1.2.0-unsigned.ipa)。
+需要 iOS 17 或更高版本。**安装时需要自行签名**，请保留 `.ipa` 后缀。1.4.0 包含嵌入式框架，签名工具需要一并签署。手机直连仅指安装后的车况采集。希望保留旧版的车友可[下载 1.2.0 未签名 IPA（仅 Mac 同步）](https://github.com/whitedragon6/zeekr-owner-journal/releases/download/v1.2.0/ZeekrOwnerJournal-1.2.0-unsigned.ipa)。
 
 - **只有 Windows 或不想编译** → [用电脑导入 IPA](#电脑安装)。到期前用同一台电脑重新签。
 - **已有可用的 LocalDevVPN** → [用 SideStore 在手机续签](#手机续签)。第一次装 SideStore 仍需电脑。
@@ -10,9 +10,9 @@
 
 > **先确认下载条件。** 截至 2026-12-23，[SideStore 安装说明](https://docs.sidestore.io/docs/installation/prerequisites)仍要求 LocalDevVPN。核对时中国大陆和美国 App Store 都查不到该应用（ID 6755608044）。如果手机上没有这个工具，建议先走[电脑安装](#电脑安装)。只有 iPhone 且没配过签名工具，这两种方式都需要先用一次电脑。
 
-**先看演示就够了。** 新装后可以查看模拟车况，不用登录极氪。1.3.0 可在手机上[直接登录副账号](../README.md#手机直连)。旧版或选择 Mac 模式时，需[在自己的 Mac 上运行同步助手](../Collector/README.md)并开启 iCloud 云盘。
+**先看演示就够了。** 新装后可以查看模拟车况，不用登录极氪。1.4.0 可在手机上[直接登录副账号](../README.md#手机直连)。旧版或选择 Mac 模式时，需[在自己的 Mac 上运行同步助手](../Collector/README.md)并开启 iCloud 云盘。
 
-1.3.0 直连试用包为 `ZeekrOwnerJournal-1.3.0-phone-preview-unsigned.ipa`，共 55,439,376 字节。重新签名前的 SHA-256 为 `627a6982a2a8fda8667f731d8012fcffbe1f8f2d77fba9b41a1fa407214a8d51`。本版已做本地临时签名检查，尚未通过第三方签名工具实机安装验证。
+1.4.0 Duo 直连试用包为 `ZeekrOwnerJournal-1.4.0-duo-unsigned.ipa`，共 60,454,367 字节。重新签名前的 SHA-256 为 `fd0183b1927504e6b407ceecb11b3db587cc22c3b5ec4195fc2a26ad115cd97b`。本版已做本地临时签名检查，尚未通过第三方签名工具实机安装验证。
 
 ## 开始前
 
@@ -22,20 +22,20 @@
 - **升级前别删旧版。** 沿用原账户、安装工具和应用标识。切换签名可能出现第二个图标或丢失原配对。「更多 → 备份与恢复」只覆盖部分数据，不含自动车况、配对信息、原生月报、导入行程和座驾照片。备份文件未加密，请保存在自己控制的地方。
 
 <details>
-<summary>核对 1.3.0 试用包的 SHA-256</summary>
+<summary>核对 1.4.0 Duo 试用包的 SHA-256</summary>
 
 在下载目录执行对应命令，结果应与上方校验值一致，大小写可忽略。只校验重新签名前的原包。
 
 Mac 终端
 
 ```sh
-shasum -a 256 ZeekrOwnerJournal-1.3.0-phone-preview-unsigned.ipa
+shasum -a 256 ZeekrOwnerJournal-1.4.0-duo-unsigned.ipa
 ```
 
 Windows PowerShell
 
 ```powershell
-Get-FileHash .\ZeekrOwnerJournal-1.3.0-phone-preview-unsigned.ipa -Algorithm SHA256
+Get-FileHash .\ZeekrOwnerJournal-1.4.0-duo-unsigned.ipa -Algorithm SHA256
 ```
 
 </details>
@@ -95,7 +95,7 @@ Get-FileHash .\ZeekrOwnerJournal-1.2.0-unsigned.ipa -Algorithm SHA256
 
 ### 导入到手机
 
-1. 在 iPhone 上[下载 1.3.0 试用版 IPA](https://github.com/whitedragon6/zeekr-owner-journal/releases/download/v1.3.0-beta.1/ZeekrOwnerJournal-1.3.0-phone-preview-unsigned.ipa)，保存到「文件」。
+1. 将[本版 IPA](https://github.com/whitedragon6/zeekr-owner-journal/releases/download/v1.4.0-beta.1/ZeekrOwnerJournal-1.4.0-duo-unsigned.ipa) 保存到 iPhone 的「文件」。
 2. 在 SideStore 打开 **My Apps → 左上角 ＋**，从「文件」中选这个 IPA，等安装完成。回到主屏幕打开「极氪车主手记」。
 3. 回到 My Apps 点 **Refresh All**。分别看 SideStore 和极氪车主手记的剩余天数。刚装好通常已显示 7 天，当天看不出变化时，隔天再验证。
 
@@ -120,4 +120,4 @@ Get-FileHash .\ZeekrOwnerJournal-1.2.0-unsigned.ipa -Algorithm SHA256
 | 显示应用数或 App ID 达到上限 | 检查已有开发版应用及 My Apps 中 App ID 的到期时间，参考[官方错误说明](https://docs.sidestore.io/docs/troubleshooting/error-codes)。不要反复申请新证书。 |
 | 能打开，但一直是演示或车况没变化 | 签名已经能用。直连版核对[手机读取时间和车辆上报时间](../README.md#手机直连)。Mac 模式按[同步检查步骤](../README.md#连接自己的-mac)排查。 |
 
-**核对范围**　1.3.0 已通过包结构、文件校验与本地临时试签检查。图为操作示意，菜单参考 [iloader](https://github.com/nab138/iloader/tree/v2.4.5)、[SideStore](https://github.com/SideStore/SideStore/tree/0.7.0-alpha) 和[官方常见问题](https://docs.sidestore.io/docs/faq)。本项目尚未完成上述第三方工具的真机安装和跨日自动续签测试。
+**核对范围**　1.4.0 已通过包结构、文件校验与本地临时试签检查。图为操作示意，菜单参考 [iloader](https://github.com/nab138/iloader/tree/v2.4.5)、[SideStore](https://github.com/SideStore/SideStore/tree/0.7.0-alpha) 和[官方常见问题](https://docs.sidestore.io/docs/faq)。本项目尚未完成上述第三方工具的真机安装和跨日自动续签测试。

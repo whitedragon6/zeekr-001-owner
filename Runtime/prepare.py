@@ -50,9 +50,13 @@ def prepare(stage):
     xc = stage / 'Python.xcframework'
     notices = stage / 'notices'
     notices.mkdir()
-    for name, (path, digest) in NOTICES.items():
-        shutil.copyfile(artifact(name + '-LICENSE', 'https://raw.githubusercontent.com/' + path, digest),
-                        notices / (name + '.txt'))
+    # Keep pinned license texts in the source archive. Preparing the runtime
+    # should not need three extra network requests just to reproduce them.
+    for name, (_, digest) in NOTICES.items():
+        notice = ROOT / 'Licenses' / (name + '.txt')
+        if hashlib.sha256(notice.read_bytes()).hexdigest() != digest:
+            raise ValueError('SHA-256 mismatch: ' + notice.name)
+        shutil.copyfile(notice, notices / notice.name)
     lib = xc / 'lib/python3.14'
     shutil.copyfile(lib / 'LICENSE.txt', notices / 'Python.txt')
     exclude = {'test','idlelib','ensurepip','turtledemo','tkinter','pydoc_data','unittest','venv','_pyrepl'}

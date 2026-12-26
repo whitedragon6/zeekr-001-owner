@@ -10,6 +10,7 @@ struct OwnerBatch: Sendable {
     // Optional details refer only to readings.last.
     let tyres: [Double]?
     let cabin: Double?
+    var signals: [String: Double]? = nil
 }
 
 actor OwnerFeed {

@@ -35,6 +35,31 @@ class _Failure(Exception):
     pass
 
 
+def _retry_after(value):
+    if not isinstance(value, str) or len(value) > 64:
+        return None
+    value = value.strip()
+    if re.fullmatch("[0-9]+", value):
+        seconds = int(value)
+    else:
+        from email.utils import parsedate_to_datetime
+        try:
+            until = parsedate_to_datetime(value)
+            if until.tzinfo is None:
+                return None
+            seconds = int(until.timestamp()) - time.time_ns() // 1_000_000_000
+        except (ValueError, OverflowError, TypeError, OSError):
+            return None
+    return min(seconds, 86400) if seconds > 0 else None
+
+
+def _unique_fields(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise _Failure("temporary")
+    return obj
+
+
 class _HTTP:
     def __init__(self, op):
         self.op = op
@@ -46,18 +71,24 @@ class _HTTP:
                 (method, dest.netloc, dest.path) not in _ALLOWED[self.op]):
             raise _Failure("invalid")
         try:
-            status, content = phone_http.request(method, url, dict(headers), data)
+            status, content, *extra = phone_http.request(method, url, dict(headers), data)
         except OSError:
             raise _Failure("network") from None
-        if status == 429:
-            raise _Failure("limited")
-        if status not in (401, 403) and not 200 <= status < 300:
+        if status in (429, 503):
+            wait = _retry_after(extra[0]) if extra else None
+            raise _Failure("limited" if status == 429 else "temporary", wait)
+        if status not in (200, 401, 403):
             raise _Failure("temporary")
 
         async def text():
-            if len(content) > 2 * 1024 * 1024:
+            if not content or len(content) > 2 * 1024 * 1024:
                 raise _Failure("temporary")
-            return content.decode("utf-8")
+            decoded = content.decode("utf-8")
+            # A repeated VIN, timestamp or status must never silently win.
+            obj = json.loads(decoded, object_pairs_hook=_unique_fields)
+            if not isinstance(obj, dict):
+                raise _Failure("temporary")
+            return decoded
 
         yield SimpleNamespace(status=status, text=text)
 
@@ -67,6 +98,43 @@ def _field(section, name, lo, hi):
     if isinstance(value, str) and re.fullmatch(r"-?[0-9]{1,13}(?:\.[0-9]{1,9})?", value):
         value = float(value)
     return value if type(value) in (int, float) and lo <= value <= hi else None
+
+
+_SIDES = ("Driver", "Passenger", "DriverRear", "PassengerRear")
+
+
+def _display_fields(data, now):
+    # No passthrough: only numeric display fields, never coordinates or identifiers.
+    safe = data.get("drivingSafetyStatus")
+    climate = data.get("climateStatus")
+    ev = data.get("electricVehicleStatus")
+    fields = {}
+
+    def take(section, key, hi, lo=0, integer=False):
+        n = _field(section, key, lo, hi)
+        if n is not None and (not integer or n == int(n)):
+            fields[key] = n
+
+    for side in _SIDES:
+        take(climate, "winPos" + side, 100)
+        take(safe, "doorOpenStatus" + side, 1, integer=True)
+        take(safe, "doorLockStatus" + side, 1, integer=True)
+    take(safe, "centralLockingStatus", 2, integer=True)
+    take(safe, "trunkOpenStatus", 1, integer=True)
+    take(data.get("basic"), "speed", 500)
+    take(data.get("drivingBehaviourStatus"), "gearAutoStatus", 3, integer=True)
+    take(climate, "temperatureUpdateTime", now, 10**12, integer=True)
+    take(ev, "timeToFullyCharged", 2045, 1, integer=True)
+    for key in ("statusOfChargerConnection", "dcDcConnectStatus", "chargerState",
+                "disChargeConnectStatus"):
+        take(ev, key, 255, integer=True)
+    for key in ("chargeIAct", "chargeUAct", "dcChargePileIAct", "dcChargePileUAct",
+                "disChargeIAct", "disChargeUAct"):
+        take(ev, key, 2000)
+        if isinstance(ev, dict) and ev.get(key) is not None and key not in fields:
+            # A malformed electrical signal cannot corroborate a charge.
+            fields.pop("chargerState", None)
+    return fields
 
 
 def _reading(data, vin):
@@ -82,13 +150,23 @@ def _reading(data, vin):
     charge = _field(ev, "chargeLevel", 0, 100)
     if charge is None:
         raise _Failure("temporary")
-    tyres = [_field(maint, "tyreStatus" + side, 100, 500)
-             for side in ("Driver", "Passenger", "DriverRear", "PassengerRear")]
-    return dict(at=int(at), checked=now, battery_pct=charge,
-                range_km=_field(ev, "distanceToEmptyOnBatteryOnly", 0, 3000),
-                odometer_km=_field(maint, "odometer", 0, 9_999_999),
-                tyres_kpa=tyres if None not in tyres else None,
-                cabin_c=_field(data.get("climateStatus"), "interiorTemp", -50, 85))
+    tyres = [_field(maint, "tyreStatus" + side, 100, 500) for side in _SIDES]
+    fields = _display_fields(data, now)
+    if None in tyres:
+        fields.update({"tyreStatus" + side: p for side, p in zip(_SIDES, tyres) if p is not None})
+    climate = data.get("climateStatus")
+    cabin = _field(climate, "interiorTemp", -50, 85)
+    if (isinstance(climate, dict) and climate.get("temperatureUpdateTime") is not None
+            and "temperatureUpdateTime" not in fields):
+        cabin = None
+    result = dict(at=int(at), checked=now, battery_pct=charge,
+                  range_km=_field(ev, "distanceToEmptyOnBatteryOnly", 0, 3000),
+                  odometer_km=_field(maint, "odometer", 0, 9_999_999),
+                  tyres_kpa=tyres if None not in tyres else None,
+                  cabin_c=cabin)
+    if fields:
+        result["signals"] = fields
+    return result
 
 
 def _session(account):
@@ -161,6 +239,8 @@ def call(payload: str) -> str:
         result["status"] = "ok"
     except _Failure as exc:
         result["status"] = exc.args[0]
+        if len(exc.args) == 2 and exc.args[1]:
+            result["retryAfter"] = exc.args[1]
     except api.errors.ZeekrAuthError:
         result["status"] = "auth" if op == "read" else "rejected"
     except api.errors.ZeekrApiError as exc:
